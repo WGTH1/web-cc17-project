@@ -63,34 +63,34 @@ export default function HomePage() {
   return (
     <>
       {/* Cosmic Galaxy Hero Banner with Angry-Birds Style Jetpack Space Bird */}
-      <section className="relative rounded-[26px] overflow-hidden min-h-[245px] lg:min-h-[280px] border-[1.5px] border-[#a78bfa]/40 shadow-[0_14px_38px_rgba(6,0,22,0.6)]">
+      <section className="relative rounded-[24px] sm:rounded-[26px] overflow-hidden min-h-[220px] sm:min-h-[250px] md:min-h-[275px] lg:min-h-[300px] border-[1.5px] border-[#a78bfa]/40 shadow-[0_14px_38px_rgba(6,0,22,0.6)]">
         <img src="/assets/space-hero-bg.jpg" alt="ห้วงอวกาศ Click Camp 17" className="absolute inset-0 w-full h-full object-cover" />
-        <div className="relative z-10 flex justify-between items-center p-3.5">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#190a36]/80 border border-[#a78bfa]/40 text-[#ffeb7a] text-xs font-bold backdrop-blur-xs">
-            <Sparkles className="w-3.5 h-3.5" /> {user.display_name}
+        <div className="relative z-10 flex justify-between items-center gap-2 p-3 sm:p-4">
+          <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-[#190a36]/80 border border-[#a78bfa]/40 text-[#ffeb7a] text-[11px] sm:text-xs font-bold backdrop-blur-xs truncate max-w-[65%]">
+            <Sparkles className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">{user.display_name}</span>
           </span>
-          <span className="inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-[#2a1058]/85 border border-[#ffc83d]/60 text-[#ffeb7a] text-xs font-extrabold backdrop-blur-xs">
+          <span className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1 rounded-xl bg-[#2a1058]/85 border border-[#ffc83d]/60 text-[#ffeb7a] text-[11px] sm:text-xs font-extrabold backdrop-blur-xs shrink-0 whitespace-nowrap">
             <Flame className="w-3.5 h-3.5 text-[#ffc83d]" /> {streak.current_streak} วัน
           </span>
         </div>
-        <div className="relative z-10 flex items-end px-4 pb-3 min-h-[190px] lg:min-h-[220px]">
+        <div className="relative z-10 flex items-end px-3 sm:px-4 pb-3 min-h-[168px] sm:min-h-[195px] md:min-h-[220px] lg:min-h-[240px]">
           <img
             src="/assets/space-bird-jetpack.png"
             alt="น้องคูเอส นกอวกาศ"
-            className="w-[158px] lg:w-[200px] max-w-[50%] ml-1 lg:ml-8 drop-shadow-[0_16px_26px_rgba(0,0,0,0.55)] animate-float"
+            className="w-[136px] sm:w-[164px] md:w-[190px] lg:w-[215px] max-w-[52%] ml-1 md:ml-6 lg:ml-10 drop-shadow-[0_16px_26px_rgba(0,0,0,0.55)] animate-float"
           />
         </div>
-        <div className="absolute left-3.5 bottom-3 z-20 px-4 py-1 rounded-full bg-gradient-to-b from-[#6d28d9] to-[#2e1065] text-[#ffeb7a] font-display font-black text-base border-2 border-[#ffc83d] shadow-[0_4px_16px_rgba(255,200,61,0.35)]">
+        <div className="absolute left-3 sm:left-3.5 bottom-3 z-20 px-3 sm:px-4 py-1 rounded-full bg-gradient-to-b from-[#6d28d9] to-[#2e1065] text-[#ffeb7a] font-display font-black text-sm sm:text-base border-2 border-[#ffc83d] shadow-[0_4px_16px_rgba(255,200,61,0.35)]">
           Lv. {user.level.level}
         </div>
-        <div className="absolute right-3.5 bottom-3.5 z-20 px-3 py-1 rounded-full bg-[#190a36]/85 border border-[#a78bfa]/40 text-[#f8f1ff] text-xs font-extrabold">
+        <div className="absolute right-3 sm:right-3.5 bottom-3.5 z-20 px-2.5 sm:px-3 py-1 rounded-full bg-[#190a36]/85 border border-[#a78bfa]/40 text-[#f8f1ff] text-[11px] sm:text-xs font-extrabold">
           {user.level.level_xp}/{user.level.level_span} XP
         </div>
       </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-[1.15fr_1fr] gap-3.5 lg:gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-[1.15fr_1fr] gap-3.5 lg:gap-4 items-stretch">
         {/* Crisp Lavender-White Daily Goal Card (pops vividly on purple space!) */}
-        <section className="cosmic-light-card rounded-[24px] p-4.5">
+        <section className="cosmic-light-card rounded-[24px] p-4 sm:p-5 flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-extrabold text-[#1f0d45]">เป้าหมายวันนี้</h2>
             <strong className="font-display text-xl text-[#1f0d45]">
@@ -185,27 +185,27 @@ export default function HomePage() {
             ดูทั้งหมด
           </Link>
         </div>
-        <div className="grid grid-cols-3 gap-2">
-          <div className="bg-[#1b0b3c]/75 rounded-2xl p-3 text-center border border-[#a78bfa]/25">
-            <div className="w-7 h-7 rounded-lg bg-[#a3e635]/20 text-[#a3e635] grid place-items-center mx-auto mb-1">
-              <Zap className="w-4 h-4" />
+        <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5 md:gap-3">
+          <div className="bg-[#1b0b3c]/75 rounded-2xl p-2 sm:p-3 md:p-4 text-center border border-[#a78bfa]/25">
+            <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-[#a3e635]/20 text-[#a3e635] grid place-items-center mx-auto mb-1">
+              <Zap className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </div>
-            <div className="font-display font-black text-base text-white">{fmt(imp.estimated.kwh, 2)}</div>
-            <div className="text-[11px] text-[#d8cef2] whitespace-nowrap">kWh ประเมิน</div>
+            <div className="font-display font-black text-sm sm:text-base md:text-lg text-white">{fmt(imp.estimated.kwh, 2)}</div>
+            <div className="text-[10px] sm:text-[11px] text-[#d8cef2] whitespace-nowrap">kWh ประเมิน</div>
           </div>
-          <div className="bg-[#1b0b3c]/75 rounded-2xl p-3 text-center border border-[#a78bfa]/25">
-            <div className="w-7 h-7 rounded-lg bg-[#ffc83d]/20 text-[#ffc83d] grid place-items-center mx-auto mb-1">
-              <Coins className="w-4 h-4" />
+          <div className="bg-[#1b0b3c]/75 rounded-2xl p-2 sm:p-3 md:p-4 text-center border border-[#a78bfa]/25">
+            <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-[#ffc83d]/20 text-[#ffc83d] grid place-items-center mx-auto mb-1">
+              <Coins className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </div>
-            <div className="font-display font-black text-base text-[#ffeb7a]">{fmt(imp.estimated.baht, 2)}</div>
-            <div className="text-[11px] text-[#d8cef2] whitespace-nowrap">บาทประเมิน</div>
+            <div className="font-display font-black text-sm sm:text-base md:text-lg text-[#ffeb7a]">{fmt(imp.estimated.baht, 2)}</div>
+            <div className="text-[10px] sm:text-[11px] text-[#d8cef2] whitespace-nowrap">บาทประเมิน</div>
           </div>
-          <div className="bg-[#1b0b3c]/75 rounded-2xl p-3 text-center border border-[#a78bfa]/25">
-            <div className="w-7 h-7 rounded-lg bg-[#77d6ff]/20 text-[#77d6ff] grid place-items-center mx-auto mb-1">
-              <CloudOff className="w-4 h-4" />
+          <div className="bg-[#1b0b3c]/75 rounded-2xl p-2 sm:p-3 md:p-4 text-center border border-[#a78bfa]/25">
+            <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-[#77d6ff]/20 text-[#77d6ff] grid place-items-center mx-auto mb-1">
+              <CloudOff className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </div>
-            <div className="font-display font-black text-base text-[#77d6ff]">{fmt(imp.estimated.co2_kg, 2)}</div>
-            <div className="text-[11px] text-[#d8cef2] whitespace-nowrap">kgCO2eq</div>
+            <div className="font-display font-black text-sm sm:text-base md:text-lg text-[#77d6ff]">{fmt(imp.estimated.co2_kg, 2)}</div>
+            <div className="text-[10px] sm:text-[11px] text-[#d8cef2] whitespace-nowrap">kgCO2eq</div>
           </div>
         </div>
         {imp.meter_bill ? (
@@ -226,7 +226,7 @@ export default function HomePage() {
       </section>
 
       {/* EcoDex + Judge Demo Impact */}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2.5 sm:gap-3">
         <Link href="/ecodex" className="cosmic-glass rounded-[20px] p-3.5 block hover:border-[#a3e635]/60 transition">
           <div className="flex items-center justify-between">
             <span className="px-2.5 py-0.5 rounded-full bg-[#38bdf8]/25 text-[#7dd3fc] text-[11px] font-bold">EcoDex</span>

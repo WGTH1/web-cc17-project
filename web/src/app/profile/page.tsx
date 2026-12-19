@@ -59,78 +59,100 @@ export default function ProfilePage() {
 
   return (
     <>
-      <section className="cosmic-glass rounded-[26px] p-5 text-center relative overflow-hidden">
-        <div className="absolute -top-12 -right-12 w-36 h-36 rounded-full bg-[#ffc83d]/20 blur-2xl pointer-events-none" />
-        <div className="absolute -bottom-12 -left-12 w-36 h-36 rounded-full bg-[#a3e635]/15 blur-2xl pointer-events-none" />
-        <img
-          src="/assets/mascot-avatar.jpg"
-          alt="อวาตาร์"
-          className="relative w-20 h-20 rounded-full mx-auto mb-2.5 border-[3px] border-[#ffc83d] shadow-[0_0_20px_rgba(255,200,61,0.45)] object-cover"
-        />
-        <h2 className="relative text-xl font-extrabold text-white glow-title">{prof.display_name}</h2>
-        <p className="relative text-xs text-[#e9d5ff]/85 mt-0.5 mb-3">
-          {prof.profile.home_type} · Level {prof.level.level} · Streak {prof.streak.current_streak} วัน (สูงสุด {prof.streak.longest_streak})
-        </p>
-        <div className="relative w-full h-3.5 rounded-full bg-[#160930]/80 border border-white/15 overflow-hidden mb-1.5">
-          <div
-            className="h-full rounded-full bg-gradient-to-r from-[#22c55e] via-[#a3e635] to-[#ffc83d] shadow-[0_0_12px_rgba(163,230,53,0.55)]"
-            style={{ width: `${prof.level.progress_pct}%` }}
-          />
-        </div>
-        <span className="relative text-[11px] font-semibold text-[#ffe08a]">{prof.level.total_xp} XP รวม (ไม่หัก XP หากไม่ได้เข้าใช้งาน)</span>
-      </section>
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_1.35fr] gap-3.5 items-start">
+        <div className="flex flex-col gap-3.5">
+          <section className="cosmic-glass rounded-[26px] p-5 text-center relative overflow-hidden">
+            <div className="absolute -top-12 -right-12 w-36 h-36 rounded-full bg-[#ffc83d]/20 blur-2xl pointer-events-none" />
+            <div className="absolute -bottom-12 -left-12 w-36 h-36 rounded-full bg-[#a3e635]/15 blur-2xl pointer-events-none" />
+            <img
+              src="/assets/mascot-avatar.jpg"
+              alt="อวาตาร์"
+              className="relative w-20 h-20 rounded-full mx-auto mb-2.5 border-[3px] border-[#ffc83d] shadow-[0_0_20px_rgba(255,200,61,0.45)] object-cover"
+            />
+            <h2 className="relative text-xl font-extrabold text-white glow-title">{prof.display_name}</h2>
+            <p className="relative text-xs text-[#e9d5ff]/85 mt-0.5 mb-3">
+              {prof.profile.home_type} · Level {prof.level.level} · Streak {prof.streak.current_streak} วัน (สูงสุด {prof.streak.longest_streak})
+            </p>
+            <div className="relative w-full h-3.5 rounded-full bg-[#160930]/80 border border-white/15 overflow-hidden mb-1.5">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#22c55e] via-[#a3e635] to-[#ffc83d] shadow-[0_0_12px_rgba(163,230,53,0.55)]"
+                style={{ width: `${prof.level.progress_pct}%` }}
+              />
+            </div>
+            <span className="relative text-[11px] font-semibold text-[#ffe08a]">{prof.level.total_xp} XP รวม (ไม่หัก XP หากไม่ได้เข้าใช้งาน)</span>
+          </section>
 
-      <section className="cosmic-glass rounded-[24px] p-4">
-        <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-white mb-3">
-          <Settings2 className="w-4 h-4 text-[#a3e635]" /> แก้ไขโปรไฟล์และเครื่องใช้ไฟฟ้า
-        </h3>
-        <div className="grid grid-cols-2 gap-2.5 mb-2.5">
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="min-h-[42px] px-3 rounded-xl bg-[#160930]/75 border border-[#a78bfa]/40 text-white placeholder-[#c4b5fd]/60 text-sm focus:outline-none focus:border-[#ffc83d]"
-          />
-          <select
-            value={homeType}
-            onChange={(e) => setHomeType(e.target.value)}
-            className="min-h-[42px] px-2.5 rounded-xl bg-[#160930]/75 border border-[#a78bfa]/40 text-white text-sm focus:outline-none focus:border-[#ffc83d]"
-          >
-            {HOME_TYPES.map((ht) => (
-              <option key={ht} value={ht} className="bg-[#1c0b3d] text-white">
-                {ht}
-              </option>
-            ))}
-          </select>
+          <section className="hidden lg:block cosmic-glass rounded-[22px] p-4 border-[#a78bfa]/45">
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <strong className="text-xs text-white">สถานะฐานข้อมูล กฟผ. & AI</strong>
+              <span className="px-2.5 py-0.5 rounded-full bg-[#fff6d8] text-[#6b4800] text-[10px] font-bold shrink-0">{meta.ai_provider_mode}</span>
+            </div>
+            <p className="text-[11px] text-[#e9d5ff]/85 leading-relaxed">
+              Knowledge: {meta.database_counts.egat_knowledge_total} · ครัวเรือน: {meta.database_counts.egat_households} ({meta.database_counts.egat_appliances} อุปกรณ์) · Carbon Factors:{" "}
+              {meta.database_counts.egat_carbon_factors} · {meta.constants.emission_factor} {meta.constants.emission_unit}, {meta.constants.reference_price}{" "}
+              {meta.constants.price_unit}
+            </p>
+            <Link
+              href="/demo-impact"
+              className="mt-3 block w-full text-center py-2.5 rounded-xl btn-3d-gold text-xs"
+            >
+              เปิดหน้าวิเคราะห์ 30 ครัวเรือน (/demo-impact)
+            </Link>
+          </section>
         </div>
-        <div className="grid grid-cols-2 gap-2 mb-3">
-          {choices.map((ap) => {
-            const active = owned.includes(ap);
-            return (
-              <button
-                key={ap}
-                type="button"
-                onClick={() => setOwned((prev) => (prev.includes(ap) ? prev.filter((x) => x !== ap) : [...prev, ap]))}
-                className={`px-2.5 py-2.5 rounded-xl border text-xs font-bold transition ${
-                  active
-                    ? "bg-[#a3e635]/20 border-[#a3e635] text-[#eaffb0] shadow-[0_0_12px_rgba(163,230,53,0.2)]"
-                    : "bg-[#160930]/55 border-[#a78bfa]/30 text-[#e9d5ff]/85 hover:border-[#a78bfa]/60"
-                }`}
-              >
-                {ap}
-              </button>
-            );
-          })}
-        </div>
-        <button type="button" onClick={() => void save()} className="w-full py-3 rounded-2xl btn-3d-gold text-sm">
-          บันทึกการเปลี่ยนแปลง
-        </button>
-      </section>
+
+        <section className="cosmic-glass rounded-[24px] p-4">
+          <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-white mb-3">
+            <Settings2 className="w-4 h-4 text-[#a3e635]" /> แก้ไขโปรไฟล์และเครื่องใช้ไฟฟ้า
+          </h3>
+          <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2.5 mb-2.5">
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="min-h-[42px] px-3 rounded-xl bg-[#160930]/75 border border-[#a78bfa]/40 text-white placeholder-[#c4b5fd]/60 text-sm focus:outline-none focus:border-[#ffc83d]"
+            />
+            <select
+              value={homeType}
+              onChange={(e) => setHomeType(e.target.value)}
+              className="min-h-[42px] px-2.5 rounded-xl bg-[#160930]/75 border border-[#a78bfa]/40 text-white text-sm focus:outline-none focus:border-[#ffc83d]"
+            >
+              {HOME_TYPES.map((ht) => (
+                <option key={ht} value={ht} className="bg-[#1c0b3d] text-white">
+                  {ht}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-3">
+            {choices.map((ap) => {
+              const active = owned.includes(ap);
+              return (
+                <button
+                  key={ap}
+                  type="button"
+                  onClick={() => setOwned((prev) => (prev.includes(ap) ? prev.filter((x) => x !== ap) : [...prev, ap]))}
+                  className={`px-2.5 py-2.5 rounded-xl border text-xs font-bold transition ${
+                    active
+                      ? "bg-[#a3e635]/20 border-[#a3e635] text-[#eaffb0] shadow-[0_0_12px_rgba(163,230,53,0.2)]"
+                      : "bg-[#160930]/55 border-[#a78bfa]/30 text-[#e9d5ff]/85 hover:border-[#a78bfa]/60"
+                  }`}
+                >
+                  {ap}
+                </button>
+              );
+            })}
+          </div>
+          <button type="button" onClick={() => void save()} className="w-full py-3 rounded-2xl btn-3d-gold text-sm">
+            บันทึกการเปลี่ยนแปลง
+          </button>
+        </section>
+      </div>
 
       <section className="cosmic-glass rounded-[24px] p-4">
         <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-white mb-3">
           <Award className="w-4 h-4 text-[#ffc83d]" /> รางวัลความสำเร็จ (Achievements)
         </h3>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
           {xpData.achievements.map((a) => (
             <div
               key={a.code}
@@ -183,7 +205,7 @@ export default function ProfilePage() {
         )}
       </section>
 
-      <section className="cosmic-glass rounded-[22px] p-3.5 border-[#a78bfa]/45">
+      <section className="lg:hidden cosmic-glass rounded-[22px] p-3.5 border-[#a78bfa]/45">
         <div className="flex items-center justify-between gap-2 mb-1.5">
           <strong className="text-xs text-white">สถานะฐานข้อมูล กฟผ. & AI</strong>
           <span className="px-2.5 py-0.5 rounded-full bg-[#fff6d8] text-[#6b4800] text-[10px] font-bold shrink-0">{meta.ai_provider_mode}</span>

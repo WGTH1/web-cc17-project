@@ -213,8 +213,9 @@ function ScanInner() {
         </span>
       </div>
 
-      <section className="cosmic-glass rounded-[26px] p-3">
-        <div className="relative w-full aspect-[4/3] max-h-[380px] bg-[#0f0624] rounded-[20px] overflow-hidden grid place-items-center border border-[#a78bfa]/30">
+      <div className={`grid grid-cols-1 gap-4 items-start ${analysis ? "lg:grid-cols-[1.05fr_1fr]" : "max-w-[680px] mx-auto w-full"}`}>
+      <section className="cosmic-glass rounded-[26px] p-3 sm:p-4">
+        <div className="relative w-full aspect-[4/3] max-h-[420px] bg-[#0f0624] rounded-[20px] overflow-hidden grid place-items-center border border-[#a78bfa]/30">
           <video ref={videoRef} autoPlay playsInline muted className={camActive ? "w-full h-full object-cover" : "hidden"} />
           {previewUrl ? <img src={previewUrl} alt="ภาพที่สแกน" className="w-full h-full object-cover" /> : null}
           <div className="scan-brackets" />
@@ -293,7 +294,7 @@ function ScanInner() {
           <p className="text-sm font-bold text-white">AI Vision กำลังตรวจสอบภาพและค้นหาในฐานข้อมูล กฟผ....</p>
         </div>
       ) : analysis ? (
-        <section className="cosmic-glass rounded-[26px] p-4.5 -mt-4 relative z-10 animate-pop">
+        <section className="cosmic-glass rounded-[26px] p-4 sm:p-5 relative z-10 animate-pop">
           <div className="flex items-center gap-3 mb-3">
             <img src="/assets/space-bird-earth.png" alt="น้องคูเอส" className="w-20 shrink-0" />
             <div>
@@ -357,8 +358,8 @@ function ScanInner() {
                 <input value={model} onChange={(e) => setModel(e.target.value)} placeholder="เว้นว่างได้" className="w-full min-h-[42px] px-3 rounded-xl border border-[#c4b5fd] bg-white text-sm" />
               </div>
             </div>
-            <div className="grid grid-cols-3 gap-2">
-              <div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <div className="col-span-2 sm:col-span-1">
                 <label className="block text-xs font-bold text-[#1f0d45] mb-1">กำลังไฟ (W)</label>
                 <input type="number" value={watt} onChange={(e) => setWatt(e.target.value)} className="w-full min-h-[42px] px-2.5 rounded-xl border border-[#c4b5fd] bg-white text-sm" />
               </div>
@@ -388,10 +389,11 @@ function ScanInner() {
           </div>
         </section>
       ) : (
-        <Link href="/ecodex" className="w-full min-h-[56px] rounded-[20px] btn-3d-gold text-base flex items-center justify-center gap-2">
+        <Link href="/ecodex" className="w-full md:max-w-[420px] md:mx-auto min-h-[56px] rounded-[20px] btn-3d-gold text-base flex items-center justify-center gap-2">
           <BookOpen className="w-5 h-5 stroke-[2.5]" /> ดูสมุดสะสม ({dexText})
         </Link>
       )}
+      </div>
     </>
   );
 }

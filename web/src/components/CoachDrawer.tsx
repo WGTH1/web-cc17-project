@@ -82,9 +82,9 @@ export function CoachDrawer() {
   }
 
   return (
-    <div className="fixed inset-0 z-[95] flex items-end justify-center">
+    <div className="fixed inset-0 z-[95] flex items-end justify-center md:items-end md:justify-end md:p-5">
       <div className="absolute inset-0 bg-[#0b041c]/70 backdrop-blur-xs" onClick={closeCoach} />
-      <div className="relative w-full max-w-[520px] h-[82vh] max-h-[700px] bg-gradient-to-b from-[#2b125a] to-[#170933] border-t border-x border-[#a78bfa]/40 rounded-t-[26px] flex flex-col overflow-hidden shadow-2xl animate-slide-up">
+      <div className="relative w-full max-w-[540px] md:w-[440px] md:max-w-[440px] h-[85dvh] md:h-[min(82dvh,680px)] max-h-[720px] bg-gradient-to-b from-[#2b125a] to-[#170933] border-t border-x md:border border-[#a78bfa]/40 rounded-t-[26px] md:rounded-[26px] flex flex-col overflow-hidden shadow-2xl animate-slide-up safe-pb">
         <div className="flex items-center justify-between px-4 py-3 bg-[#1d0b40]/90 border-b border-[#a78bfa]/30">
           <div className="flex items-center gap-2.5">
             <img src="/assets/space-bird-jetpack.png" alt="น้องคูเอส" className="w-11 h-11 object-contain" />

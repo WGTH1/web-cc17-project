@@ -50,8 +50,8 @@ export function OnboardingModal() {
   }
 
   return (
-    <div className="fixed inset-0 z-[100] bg-gradient-to-b from-[#160930] via-[#2b1058] to-[#120826] flex items-center justify-center p-4 overflow-y-auto">
-      <div className="w-full max-w-[460px] cosmic-light-card rounded-[28px] p-6 shadow-2xl animate-pop">
+    <div className="fixed inset-0 z-[100] bg-gradient-to-b from-[#160930] via-[#2b1058] to-[#120826] flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+      <div className="w-full max-w-[460px] max-h-[92dvh] overflow-y-auto cosmic-light-card rounded-[26px] sm:rounded-[28px] p-4 sm:p-6 shadow-2xl animate-pop">
         <div className="flex gap-1.5 mb-4">
           {[0, 1, 2].map((i) => (
             <span
@@ -81,7 +81,7 @@ export function OnboardingModal() {
               />
             </div>
             <label className="block text-xs font-bold text-[#1f0d45] mb-1.5">ประเภทที่อยู่อาศัย</label>
-            <div className="grid grid-cols-2 gap-2 mb-4">
+            <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2 mb-4">
               {HOME_TYPES.map((ht) => (
                 <button
                   key={ht}
@@ -102,7 +102,7 @@ export function OnboardingModal() {
           <div>
             <h2 className="text-lg font-extrabold text-[#1f0d45]">เลือกเครื่องใช้ไฟฟ้าที่มีอยู่</h2>
             <p className="text-xs text-[#4c3775] mb-3">AI จะเลือกภารกิจให้ตรงของจริง (ถ้าไม่เลือกแอร์ จะไม่เสนอภารกิจแอร์)</p>
-            <div className="grid grid-cols-2 gap-2 mb-4">
+            <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2 mb-4">
               {choices.map((ap) => {
                 const active = appliances.includes(ap);
                 return (
@@ -126,7 +126,7 @@ export function OnboardingModal() {
           <div>
             <h2 className="text-lg font-extrabold text-[#1f0d45]">เป้าหมายพลังงานของคุณ</h2>
             <p className="text-xs text-[#4c3775] mb-3">เลือกได้มากกว่า 1 ข้อ</p>
-            <div className="grid grid-cols-2 gap-2 mb-3">
+            <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2 mb-3">
               {GOAL_OPTIONS.map((g) => {
                 const active = goals.includes(g.id);
                 return (

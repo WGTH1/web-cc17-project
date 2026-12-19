@@ -28,7 +28,23 @@ body {
   background-attachment: fixed;
   color: #f8f1ff;
   overflow-x: hidden;
-  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+/* Ensure crisp native select styling across Chromium / Safari / Firefox */
+select.cosmic-select {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  background-image: none;
+  line-height: 1.25;
+}
+select.cosmic-select::-ms-expand {
+  display: none;
+}
+
+.safe-pb {
+  padding-bottom: max(env(safe-area-inset-bottom), 0px);
 }
 
 /* Subtle twinkling cosmic starfield overlay */

@@ -56,7 +56,7 @@ export default function DemoImpactPage() {
         <span>{data.disclaimer_th}</span>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-3">
         <div className="cosmic-glass rounded-[22px] p-3.5 text-center">
           <div className="w-9 h-9 rounded-xl bg-[#77d6ff]/20 text-[#77d6ff] grid place-items-center mx-auto mb-1.5 border border-[#77d6ff]/30">
             <Home className="w-4 h-4" />
@@ -87,7 +87,7 @@ export default function DemoImpactPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
         <section className="cosmic-glass rounded-[24px] p-4">
           <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-white mb-2">
             <BarChart2 className="w-4 h-4 text-[#a3e635]" /> อันดับอุปกรณ์ที่มีโอกาสประหยัดสูงสุด

@@ -177,16 +177,16 @@ export default function ImpactPage() {
       </div>
 
       {/* Cosmic Space Bird Hero Stage matching Screen 4 */}
-      <section className="relative rounded-[26px] px-4 py-4 grid grid-cols-[1.18fr_auto] items-center gap-2 overflow-hidden bg-gradient-to-br from-[#2b1060]/70 via-[#3d177c]/55 to-[#1b0c42]/75 border border-[#a78bfa]/35 shadow-[0_14px_34px_rgba(8,2,24,0.45)]">
+      <section className="relative rounded-[24px] sm:rounded-[26px] px-3.5 sm:px-5 md:px-7 py-4 md:py-5 grid grid-cols-[1.15fr_auto] items-center gap-2 overflow-hidden bg-gradient-to-br from-[#2b1060]/70 via-[#3d177c]/55 to-[#1b0c42]/75 border border-[#a78bfa]/35 shadow-[0_14px_34px_rgba(8,2,24,0.45)]">
         <div
           className={`absolute -right-8 -top-8 w-44 h-44 rounded-full blur-3xl pointer-events-none ${
             increased ? "bg-[#f97316]/30" : "bg-[#77d6ff]/25"
           }`}
         />
-        <div className="relative z-10">
-          <div className="text-base font-extrabold text-[#f8f1ff]">{increased ? "ใช้ไฟเพิ่มขึ้น" : "ลดลง"}</div>
+        <div className="relative z-10 min-w-0">
+          <div className="text-sm sm:text-base font-extrabold text-[#f8f1ff]">{increased ? "ใช้ไฟเพิ่มขึ้น" : "ลดลง"}</div>
           <div
-            className={`font-display font-black text-[2.75rem] leading-[1.05] tracking-tight ${
+            className={`font-display font-black text-[2.15rem] sm:text-[2.75rem] md:text-[3.1rem] leading-[1.05] tracking-tight ${
               increased
                 ? "text-[#fdba74] drop-shadow-[0_4px_18px_rgba(249,115,22,0.5)]"
                 : "text-[#ffe066] drop-shadow-[0_4px_18px_rgba(255,200,61,0.55)]"
@@ -195,7 +195,7 @@ export default function ImpactPage() {
             {fmt(Math.abs(hero.pct), 1)}%
           </div>
           <span
-            className={`inline-block px-3 py-1 rounded-full font-extrabold text-xs mt-1.5 shadow-sm ${
+            className={`inline-block px-2.5 sm:px-3 py-1 rounded-full font-extrabold text-[11px] sm:text-xs mt-1.5 shadow-sm whitespace-nowrap ${
               increased ? "bg-[#fdba74] text-[#431407]" : "bg-[#a3e635] text-[#1c0b3d]"
             }`}
           >
@@ -208,63 +208,64 @@ export default function ImpactPage() {
         <img
           src="/assets/space-bird-earth.png"
           alt="น้องคูเอสกอดโลก"
-          className={`relative z-10 w-[132px] drop-shadow-[0_12px_26px_rgba(119,214,255,0.4)] animate-float ${
+          className={`relative z-10 w-[104px] sm:w-[132px] md:w-[165px] drop-shadow-[0_12px_26px_rgba(119,214,255,0.4)] animate-float ${
             increased ? "sepia-[.25] saturate-150" : ""
           }`}
         />
       </section>
 
-      {/* Horizontal Bill Comparison Bars */}
-      <section className="cosmic-light-card rounded-[22px] p-4 flex flex-col gap-3">
-        <div className="grid grid-cols-[68px_1fr_76px] items-center gap-2 text-xs font-extrabold text-[#1f0d45]">
-          <span className="truncate">{hero.prevLabel}</span>
-          <div className="h-4 rounded-full bg-[#e6ddfa] overflow-hidden">
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-[#6d4bd4] to-[#a78bfa]"
-              style={{ width: `${Math.max(6, Math.round((hero.prevKwh / maxKwh) * 100))}%` }}
-            />
+      {/* Horizontal Bill Comparison Bars + Side-by-Side Metric Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-[1.2fr_1fr] gap-3 items-stretch">
+        <section className="cosmic-light-card rounded-[22px] p-3.5 sm:p-4 flex flex-col justify-center gap-3">
+          <div className="grid grid-cols-[58px_1fr_68px] sm:grid-cols-[68px_1fr_76px] items-center gap-2 text-xs font-extrabold text-[#1f0d45]">
+            <span className="truncate">{hero.prevLabel}</span>
+            <div className="h-4 rounded-full bg-[#e6ddfa] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#6d4bd4] to-[#a78bfa]"
+                style={{ width: `${Math.max(6, Math.round((hero.prevKwh / maxKwh) * 100))}%` }}
+              />
+            </div>
+            <span className="text-right font-display whitespace-nowrap">{fmt(hero.prevKwh, 0)} kWh</span>
           </div>
-          <span className="text-right font-display whitespace-nowrap">{fmt(hero.prevKwh, 0)} kWh</span>
-        </div>
-        <div className="grid grid-cols-[68px_1fr_76px] items-center gap-2 text-xs font-extrabold text-[#1f0d45]">
-          <span className="truncate">{hero.currLabel}</span>
-          <div className="h-4 rounded-full bg-[#e6ddfa] overflow-hidden">
-            <div
-              className={`h-full rounded-full ${
-                increased
-                  ? "bg-gradient-to-r from-[#ea580c] to-[#fb923c]"
-                  : "bg-gradient-to-r from-[#16a34a] via-[#4ade80] to-[#a3e635]"
-              }`}
-              style={{ width: `${Math.max(6, Math.round((hero.currKwh / maxKwh) * 100))}%` }}
-            />
+          <div className="grid grid-cols-[58px_1fr_68px] sm:grid-cols-[68px_1fr_76px] items-center gap-2 text-xs font-extrabold text-[#1f0d45]">
+            <span className="truncate">{hero.currLabel}</span>
+            <div className="h-4 rounded-full bg-[#e6ddfa] overflow-hidden">
+              <div
+                className={`h-full rounded-full ${
+                  increased
+                    ? "bg-gradient-to-r from-[#ea580c] to-[#fb923c]"
+                    : "bg-gradient-to-r from-[#16a34a] via-[#4ade80] to-[#a3e635]"
+                }`}
+                style={{ width: `${Math.max(6, Math.round((hero.currKwh / maxKwh) * 100))}%` }}
+              />
+            </div>
+            <span className={`text-right font-display whitespace-nowrap ${increased ? "text-[#c2410c]" : "text-[#08783e]"}`}>
+              {fmt(hero.currKwh, 0)} kWh
+            </span>
           </div>
-          <span className={`text-right font-display whitespace-nowrap ${increased ? "text-[#c2410c]" : "text-[#08783e]"}`}>
-            {fmt(hero.currKwh, 0)} kWh
-          </span>
-        </div>
-      </section>
+        </section>
 
-      {/* Side-by-Side Single-Line Metric Cards */}
-      <div className="grid grid-cols-2 gap-2.5">
-        <div className="cosmic-light-card rounded-[20px] p-3.5 flex items-center gap-2.5">
-          <div className="w-10 h-10 rounded-xl bg-[#fff3c4] text-[#b47a00] grid place-items-center shrink-0">
-            <Coins className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <div className="text-[11px] font-bold text-[#5d4685]">ค่าไฟที่ลดได้</div>
-            <div className="font-display font-black text-base text-[#1f0d45] whitespace-nowrap">
-              ≈ {fmt(hero.savedBaht, 0)} <span className="text-xs font-sans">บาท</span>
+        <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2.5">
+          <div className="cosmic-light-card rounded-[20px] p-3 sm:p-3.5 flex items-center gap-2.5">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#fff3c4] text-[#b47a00] grid place-items-center shrink-0">
+              <Coins className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold text-[#5d4685]">ค่าไฟที่ลดได้</div>
+              <div className="font-display font-black text-base text-[#1f0d45] whitespace-nowrap">
+                ≈ {fmt(hero.savedBaht, 0)} <span className="text-xs font-sans">บาท</span>
+              </div>
             </div>
           </div>
-        </div>
-        <div className="cosmic-light-card rounded-[20px] p-3.5 flex items-center gap-2.5">
-          <div className="w-10 h-10 rounded-xl bg-[#dcfce7] text-[#08783e] grid place-items-center shrink-0">
-            <Leaf className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <div className="text-[11px] font-bold text-[#5d4685]">ลด CO2e</div>
-            <div className="font-display font-black text-base text-[#1f0d45] whitespace-nowrap">
-              ≈ {fmt(hero.savedCo2, 2)} <span className="text-xs font-sans">กก.</span>
+          <div className="cosmic-light-card rounded-[20px] p-3 sm:p-3.5 flex items-center gap-2.5">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#dcfce7] text-[#08783e] grid place-items-center shrink-0">
+              <Leaf className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold text-[#5d4685]">ลด CO2e</div>
+              <div className="font-display font-black text-base text-[#1f0d45] whitespace-nowrap">
+                ≈ {fmt(hero.savedCo2, 2)} <span className="text-xs font-sans">กก.</span>
+              </div>
             </div>
           </div>
         </div>
@@ -277,7 +278,7 @@ export default function ImpactPage() {
           setBlOcrMsg("");
           setBillOpen(true);
         }}
-        className="w-full min-h-[54px] rounded-[20px] btn-3d-gold text-base flex items-center justify-center gap-2"
+        className="w-full md:max-w-[420px] md:mx-auto min-h-[54px] rounded-[20px] btn-3d-gold text-base flex items-center justify-center gap-2"
       >
         <FileUp className="w-5 h-5" /> อัปโหลดบิล / บันทึกมิเตอร์
       </button>
@@ -300,78 +301,78 @@ export default function ImpactPage() {
         </span>
       </div>
 
-      <section className="cosmic-glass rounded-[22px] p-3.5 border-l-4 border-l-[#77d6ff]">
-        <div className="flex items-center justify-between mb-2">
-          <strong className="text-sm text-white">1. Potential Impact (ศักยภาพ)</strong>
-          <span className="px-2.5 py-0.5 rounded-full bg-[#77d6ff]/20 border border-[#77d6ff]/40 text-[#bae6fd] text-[11px] font-bold">
-            ไม่ใช่ผลจริง
-          </span>
-        </div>
-        <div className="grid grid-cols-3 gap-2 text-center">
-          <div className="bg-[#160930]/60 border border-white/10 rounded-xl p-2">
-            <div className="font-display font-black text-sm text-[#77d6ff]">{fmt(g.POTENTIAL.kwh_saved, 1)}</div>
-            <div className="text-[11px] text-[#e9d5ff]/80">kWh/ปี</div>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <section className="cosmic-glass rounded-[22px] p-3.5 border-l-4 border-l-[#77d6ff]">
+          <div className="flex items-center justify-between mb-2 gap-1">
+            <strong className="text-sm text-white">1. Potential Impact</strong>
+            <span className="px-2 py-0.5 rounded-full bg-[#77d6ff]/20 border border-[#77d6ff]/40 text-[#bae6fd] text-[10px] font-bold whitespace-nowrap">
+              ไม่ใช่ผลจริง
+            </span>
           </div>
-          <div className="bg-[#160930]/60 border border-white/10 rounded-xl p-2">
-            <div className="font-display font-black text-sm text-[#ffe08a]">{fmt(g.POTENTIAL.baht_saved, 0)}</div>
-            <div className="text-[11px] text-[#e9d5ff]/80">บาท/ปี</div>
+          <div className="grid grid-cols-3 gap-1.5 sm:gap-2 text-center">
+            <div className="bg-[#160930]/60 border border-white/10 rounded-xl p-2">
+              <div className="font-display font-black text-sm text-[#77d6ff]">{fmt(g.POTENTIAL.kwh_saved, 1)}</div>
+              <div className="text-[10px] sm:text-[11px] text-[#e9d5ff]/80">kWh/ปี</div>
+            </div>
+            <div className="bg-[#160930]/60 border border-white/10 rounded-xl p-2">
+              <div className="font-display font-black text-sm text-[#ffe08a]">{fmt(g.POTENTIAL.baht_saved, 0)}</div>
+              <div className="text-[10px] sm:text-[11px] text-[#e9d5ff]/80">บาท/ปี</div>
+            </div>
+            <div className="bg-[#160930]/60 border border-white/10 rounded-xl p-2">
+              <div className="font-display font-black text-sm text-[#a3e635]">{fmt(g.POTENTIAL.co2_kg_saved, 1)}</div>
+              <div className="text-[10px] sm:text-[11px] text-[#e9d5ff]/80">kgCO2e/ปี</div>
+            </div>
           </div>
-          <div className="bg-[#160930]/60 border border-white/10 rounded-xl p-2">
-            <div className="font-display font-black text-sm text-[#a3e635]">{fmt(g.POTENTIAL.co2_kg_saved, 1)}</div>
-            <div className="text-[11px] text-[#e9d5ff]/80">kgCO2eq/ปี</div>
-          </div>
-        </div>
-        <p className="text-[11px] text-[#c4b5fd]/85 mt-1.5">{g.POTENTIAL.label}</p>
-      </section>
+          <p className="text-[11px] text-[#c4b5fd]/85 mt-1.5">{g.POTENTIAL.label}</p>
+        </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         <section className="cosmic-glass rounded-[22px] p-3.5 border-l-4 border-l-[#ffc83d]">
-          <div className="flex items-center justify-between mb-2">
+          <div className="flex items-center justify-between mb-2 gap-1">
             <strong className="text-sm text-white">2. Estimated Impact</strong>
-            <span className="px-2.5 py-0.5 rounded-full bg-[#fff6d8] text-[#6b4800] text-[11px] font-bold">Self Reported</span>
+            <span className="px-2 py-0.5 rounded-full bg-[#fff6d8] text-[#6b4800] text-[10px] font-bold whitespace-nowrap">Self Reported</span>
           </div>
-          <div className="grid grid-cols-3 gap-2 text-center">
+          <div className="grid grid-cols-3 gap-1.5 sm:gap-2 text-center">
             <div className="bg-[#160930]/60 border border-white/10 rounded-xl p-2">
               <div className="font-display font-black text-sm text-white">{fmt(g.ESTIMATED.kwh_saved, 2)}</div>
-              <div className="text-[11px] text-[#e9d5ff]/80">kWh</div>
+              <div className="text-[10px] sm:text-[11px] text-[#e9d5ff]/80">kWh</div>
             </div>
             <div className="bg-[#160930]/60 border border-white/10 rounded-xl p-2">
               <div className="font-display font-black text-sm text-[#ffe08a]">{fmt(g.ESTIMATED.baht_saved, 2)}</div>
-              <div className="text-[11px] text-[#e9d5ff]/80">บาท</div>
+              <div className="text-[10px] sm:text-[11px] text-[#e9d5ff]/80">บาท</div>
             </div>
             <div className="bg-[#160930]/60 border border-white/10 rounded-xl p-2">
               <div className="font-display font-black text-sm text-[#a3e635]">{fmt(g.ESTIMATED.co2_kg_saved, 2)}</div>
-              <div className="text-[11px] text-[#e9d5ff]/80">kgCO2eq</div>
+              <div className="text-[10px] sm:text-[11px] text-[#e9d5ff]/80">kgCO2e</div>
             </div>
           </div>
         </section>
 
         <section className="cosmic-glass rounded-[22px] p-3.5 border-l-4 border-l-[#a3e635]">
-          <div className="flex items-center justify-between mb-2">
+          <div className="flex items-center justify-between mb-2 gap-1">
             <strong className="text-sm text-white">3. Meter / Bill Impact</strong>
-            <span className="px-2.5 py-0.5 rounded-full bg-[#a3e635]/20 border border-[#a3e635]/45 text-[#a3e635] text-[11px] font-bold">
+            <span className="px-2 py-0.5 rounded-full bg-[#a3e635]/20 border border-[#a3e635]/45 text-[#a3e635] text-[10px] font-bold whitespace-nowrap">
               จากบิล/มิเตอร์
             </span>
           </div>
-          <div className="grid grid-cols-3 gap-2 text-center">
+          <div className="grid grid-cols-3 gap-1.5 sm:gap-2 text-center">
             <div className="bg-[#160930]/60 border border-white/10 rounded-xl p-2">
               <div className="font-display font-black text-sm text-white">{fmt(g.METER_BILL.kwh_saved, 1)}</div>
-              <div className="text-[11px] text-[#e9d5ff]/80">kWh</div>
+              <div className="text-[10px] sm:text-[11px] text-[#e9d5ff]/80">kWh</div>
             </div>
             <div className="bg-[#160930]/60 border border-white/10 rounded-xl p-2">
               <div className="font-display font-black text-sm text-[#ffe08a]">{fmt(g.METER_BILL.baht_saved, 0)}</div>
-              <div className="text-[11px] text-[#e9d5ff]/80">บาท</div>
+              <div className="text-[10px] sm:text-[11px] text-[#e9d5ff]/80">บาท</div>
             </div>
             <div className="bg-[#160930]/60 border border-white/10 rounded-xl p-2">
               <div className="font-display font-black text-sm text-[#a3e635]">{fmt(g.METER_BILL.co2_kg_saved, 1)}</div>
-              <div className="text-[11px] text-[#e9d5ff]/80">kgCO2eq</div>
+              <div className="text-[10px] sm:text-[11px] text-[#e9d5ff]/80">kgCO2e</div>
             </div>
           </div>
         </section>
       </div>
 
       {/* Charts */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
         <section className="cosmic-glass rounded-[24px] p-4">
           <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-white mb-3">
             <TrendingDown className="w-4 h-4 text-[#a3e635]" /> กราฟการใช้ไฟรายเดือน
@@ -443,7 +444,7 @@ export default function ImpactPage() {
         </div>
 
         {calcMode === "reduction" || calcMode === "usage" ? (
-          <div className="grid grid-cols-2 gap-2.5 mb-3">
+          <div className="grid grid-cols-1 min-[360px]:grid-cols-2 md:grid-cols-4 gap-2.5 mb-3">
             <label className="text-xs font-bold text-[#e9d5ff]">
               กำลังไฟ (W)
               <input
@@ -483,7 +484,7 @@ export default function ImpactPage() {
             </label>
           </div>
         ) : calcMode === "bill" ? (
-          <div className="grid grid-cols-2 gap-2.5 mb-3">
+          <div className="grid grid-cols-1 min-[360px]:grid-cols-2 md:grid-cols-4 gap-2.5 mb-3">
             <label className="text-xs font-bold text-[#e9d5ff]">
               บิลก่อนหน้า (kWh)
               <input
@@ -651,7 +652,7 @@ export default function ImpactPage() {
           className="fixed inset-0 z-[95] bg-[#120826]/75 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={(e) => e.target === e.currentTarget && setBillOpen(false)}
         >
-          <div className="w-full max-w-[430px] max-h-[90vh] overflow-y-auto cosmic-light-card rounded-[26px] p-5 shadow-2xl animate-pop">
+          <div className="w-full max-w-[430px] max-h-[90dvh] overflow-y-auto cosmic-light-card rounded-[26px] p-4 sm:p-5 shadow-2xl animate-pop">
             <div className="flex items-center justify-between mb-2">
               <h3 className="text-base font-extrabold text-[#1f0d45]">Monthly Energy Challenge</h3>
               <button

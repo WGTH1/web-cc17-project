@@ -19,7 +19,7 @@ export function RewardModal() {
         if (e.target === e.currentTarget) closeReward();
       }}
     >
-      <div className="w-full max-w-[430px] max-h-[90vh] overflow-y-auto cosmic-glass rounded-[28px] p-5 shadow-2xl animate-pop">
+      <div className="w-full max-w-[430px] max-h-[90dvh] overflow-y-auto cosmic-glass rounded-[28px] p-4 sm:p-5 shadow-2xl animate-pop">
         <div className="text-center py-2">
           <img src="/assets/space-bird-earth.png" alt="น้องคูเอสยินดีด้วย" className="w-28 mx-auto mb-2 animate-float" />
           <h2 className="text-xl font-extrabold text-white glow-title">{reward.title}</h2>

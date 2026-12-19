@@ -2,17 +2,17 @@
 
 export function SponsorsFooter() {
   return (
-    <footer className="px-3.5 pt-2 pb-4 text-center">
+    <footer className="px-3 sm:px-4 md:px-5 pt-2 pb-4 text-center">
       <div className="font-display font-bold text-[11px] tracking-[0.28em] text-[#e9d5ff] mb-3 uppercase drop-shadow-[0_2px_8px_rgba(0,0,0,0.45)]">
         Sponsored by
       </div>
 
-      <div className="inline-flex flex-col md:flex-row items-center justify-center gap-3.5 md:gap-7 px-5 py-4 md:px-8 md:py-3.5 bg-white rounded-[24px] max-w-full shadow-[0_0_0_3px_#e9d5ff,0_0_0_7px_rgba(255,255,255,0.2),0_14px_30px_rgba(12,4,36,0.45)]">
+      <div className="inline-flex flex-col md:flex-row items-center justify-center gap-3 md:gap-7 px-3.5 sm:px-5 py-3.5 sm:py-4 md:px-8 md:py-3.5 bg-white rounded-[22px] sm:rounded-[24px] max-w-full shadow-[0_0_0_3px_#e9d5ff,0_0_0_7px_rgba(255,255,255,0.2),0_14px_30px_rgba(12,4,36,0.45)]">
         {/* Host */}
         <img
           src="/assets/sponsors/clickcamp17-full.png"
           alt="Click Camp 17"
-          className="block w-auto h-[74px] md:h-[104px] object-contain shrink-0"
+          className="block w-auto h-[64px] sm:h-[78px] md:h-[104px] object-contain shrink-0"
         />
 
         {/* Divider */}

@@ -2,7 +2,7 @@
 
 import { BookOpen, ChevronDown, ScanLine, Search, SearchX, Star, X } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EcoIcon } from "@/components/EcoIcon";
 import { ecoApi } from "@/lib/api";
 import { fmt } from "@/lib/format";
@@ -14,6 +14,16 @@ export default function EcoDexPage() {
   const [category, setCategory] = useState("all");
   const [filterStatus, setFilterStatus] = useState("all");
   const [selected, setSelected] = useState<EcoDexProduct | null>(null);
+  const [catOpen, setCatOpen] = useState(false);
+  const catRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent) => {
+      if (catRef.current && !catRef.current.contains(e.target as Node)) setCatOpen(false);
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -41,8 +51,8 @@ export default function EcoDexPage() {
         </div>
         <p className="text-[11px] text-[#d8cef2]">รองรับผลิตภัณฑ์เบอร์ 5 ทั้งหมด 27 หมวด (+ รุ่นทางเลือกจริงจาก CSV 2 ของ กฟผ.)</p>
 
-        <div className="flex items-center gap-2 mt-3">
-          <div className="relative flex-1">
+        <div className="flex flex-col min-[360px]:flex-row min-[360px]:items-center gap-2 mt-3">
+          <div className="relative flex-1 min-w-0">
             <Search className="w-4 h-4 text-[#c4b5fd] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="search"
@@ -52,20 +62,55 @@ export default function EcoDexPage() {
               className="w-full h-[42px] pl-9 pr-3 rounded-xl border border-[#a78bfa]/40 bg-[#190a36]/80 text-white placeholder:text-[#c4b5fd]/65 text-sm outline-none focus:border-[#ffc83d]"
             />
           </div>
-          <div className="relative shrink-0 max-w-[136px]">
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="appearance-none h-[42px] pl-3 pr-7 rounded-xl border border-[#a78bfa]/40 text-xs font-bold bg-[#2b1358] text-white w-full outline-none focus:border-[#ffc83d]"
+          <div ref={catRef} className="relative shrink-0 w-full min-[360px]:w-[152px]">
+            <button
+              type="button"
+              onClick={() => setCatOpen((v) => !v)}
+              aria-haspopup="listbox"
+              aria-expanded={catOpen}
+              className="h-[42px] w-full px-3 rounded-xl border border-[#a78bfa]/40 text-xs font-bold bg-[#2b1358] text-white flex items-center justify-between gap-1.5 outline-none focus:border-[#ffc83d] hover:border-[#a78bfa]/75 transition"
             >
-              <option value="all" className="bg-[#1c0b3d] text-white">ทุกประเภท</option>
-              {data?.categories.map((c) => (
-                <option key={c} value={c} className="bg-[#1c0b3d] text-white">
-                  {c}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="w-3.5 h-3.5 text-[#e9d5ff] pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
+              <span className="truncate">{category === "all" ? "ทุกประเภท" : category}</span>
+              <ChevronDown className={`w-4 h-4 text-[#e9d5ff] shrink-0 transition-transform ${catOpen ? "rotate-180" : ""}`} />
+            </button>
+            {catOpen ? (
+              <div
+                role="listbox"
+                className="absolute right-0 top-[46px] z-30 w-full min-w-[180px] max-h-[260px] overflow-y-auto rounded-2xl bg-[#1f0d45] border border-[#a78bfa]/50 shadow-2xl p-1.5"
+              >
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={category === "all"}
+                  onClick={() => {
+                    setCategory("all");
+                    setCatOpen(false);
+                  }}
+                  className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold transition ${
+                    category === "all" ? "bg-[#ffc83d] text-[#1c0b3d]" : "text-[#f8f1ff] hover:bg-[#3a1c72]"
+                  }`}
+                >
+                  ทุกประเภท
+                </button>
+                {data?.categories.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    role="option"
+                    aria-selected={category === c}
+                    onClick={() => {
+                      setCategory(c);
+                      setCatOpen(false);
+                    }}
+                    className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold transition ${
+                      category === c ? "bg-[#ffc83d] text-[#1c0b3d]" : "text-[#f8f1ff] hover:bg-[#3a1c72]"
+                    }`}
+                  >
+                    {c}
+                  </button>
+                ))}
+              </div>
+            ) : null}
           </div>
         </div>
 
@@ -98,7 +143,7 @@ export default function EcoDexPage() {
           <p className="text-sm font-bold">ไม่พบรายการที่ตรงกับตัวกรอง</p>
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 lg:gap-3.5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-3">
           {data.items.map((item) => (
             <button
               key={item.id}
@@ -145,7 +190,7 @@ export default function EcoDexPage() {
           className="fixed inset-0 z-[90] bg-[#0b041c]/75 flex items-center justify-center p-4"
           onClick={(e) => e.target === e.currentTarget && setSelected(null)}
         >
-          <div className="w-full max-w-[420px] cosmic-light-card rounded-[26px] p-5 shadow-2xl animate-pop">
+          <div className="w-full max-w-[420px] max-h-[90dvh] overflow-y-auto cosmic-light-card rounded-[26px] p-4 sm:p-5 shadow-2xl animate-pop">
             <div className="flex items-center justify-between mb-2">
               <span className={`px-3 py-1 rounded-full text-xs font-bold ${selected.discovered ? "bg-[#dcfce7] text-[#08783e]" : "bg-[#ede9fe] text-[#5b2bb5]"}`}>
                 {selected.discovered ? "ค้นพบแล้ว" : "ยังไม่ค้นพบ"}

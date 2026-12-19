@@ -212,7 +212,7 @@ export default function QuestsPage() {
         ) : null}
       </div>
 
-      <div className="flex flex-col gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 lg:gap-4 items-start">
         {groups.map((g) => {
           const GroupIcon = g.icon;
           const list = missions.filter((m) => m.mission_type === g.key);
@@ -278,7 +278,7 @@ export default function QuestsPage() {
         type="button"
         disabled={goal.swaps_remaining <= 0}
         onClick={() => setSwapPickerOpen(true)}
-        className="w-full min-h-[54px] rounded-[20px] btn-3d-gold text-base flex items-center justify-center gap-2 disabled:opacity-50"
+        className="w-full md:max-w-[420px] md:mx-auto min-h-[54px] rounded-[20px] btn-3d-gold text-base flex items-center justify-center gap-2 disabled:opacity-50"
       >
         <Repeat2 className="w-5 h-5 stroke-[2.5]" /> เปลี่ยนภารกิจ {goal.swaps_remaining}/{rules.max_daily_swaps}
       </button>
@@ -289,7 +289,7 @@ export default function QuestsPage() {
           className="fixed inset-0 z-[90] bg-[#0b041c]/70 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={(e) => e.target === e.currentTarget && setDetail(null)}
         >
-          <div className="w-full max-w-[430px] cosmic-light-card rounded-[26px] p-5 shadow-2xl animate-pop">
+          <div className="w-full max-w-[430px] max-h-[90dvh] overflow-y-auto cosmic-light-card rounded-[26px] p-4 sm:p-5 shadow-2xl animate-pop">
             <div className="flex items-center justify-between mb-2">
               <span className="px-3 py-1 rounded-full bg-[#ede9fe] text-[#5b2bb5] text-xs font-extrabold">
                 {detail.mission_type === "DISCOVERY" ? "สำรวจ" : detail.mission_type === "KNOWLEDGE" ? "เรียนรู้" : "ลงมือทำ"}
@@ -363,7 +363,7 @@ export default function QuestsPage() {
       {/* Action Quest Modal */}
       {actionMission ? (
         <div className="fixed inset-0 z-[95] bg-[#0b041c]/70 flex items-center justify-center p-4">
-          <div className="w-full max-w-[430px] cosmic-light-card rounded-[26px] p-5 shadow-2xl animate-pop">
+          <div className="w-full max-w-[430px] max-h-[90dvh] overflow-y-auto cosmic-light-card rounded-[26px] p-4 sm:p-5 shadow-2xl animate-pop">
             <div className="flex items-center justify-between mb-2">
               <h3 className="flex items-center gap-1.5 text-base font-extrabold text-[#1f0d45]">
                 <Zap className="w-5 h-5 text-[#5b2bb5]" /> รายงานผลการลงมือทำ
@@ -411,7 +411,7 @@ export default function QuestsPage() {
       {/* Quiz Modal */}
       {quizMission && quizMission.quiz ? (
         <div className="fixed inset-0 z-[95] bg-[#0b041c]/70 flex items-center justify-center p-4">
-          <div className="w-full max-w-[430px] max-h-[90vh] overflow-y-auto cosmic-light-card rounded-[26px] p-5 shadow-2xl animate-pop">
+          <div className="w-full max-w-[430px] max-h-[90dvh] overflow-y-auto cosmic-light-card rounded-[26px] p-4 sm:p-5 shadow-2xl animate-pop">
             <div className="flex items-center justify-between mb-2">
               <span className="px-3 py-1 rounded-full bg-[#5b2bb5] text-white text-xs font-bold">ควิซความรู้พลังงาน</span>
               <button type="button" onClick={() => setQuizMission(null)} className="w-9 h-9 rounded-full bg-[#ede9fe] grid place-items-center">
@@ -489,7 +489,7 @@ export default function QuestsPage() {
           className="fixed inset-0 z-[95] bg-[#0b041c]/70 flex items-center justify-center p-4"
           onClick={(e) => e.target === e.currentTarget && setSwapPickerOpen(false)}
         >
-          <div className="w-full max-w-[430px] cosmic-light-card rounded-[26px] p-5 shadow-2xl animate-pop">
+          <div className="w-full max-w-[430px] max-h-[90dvh] overflow-y-auto cosmic-light-card rounded-[26px] p-4 sm:p-5 shadow-2xl animate-pop">
             <div className="flex items-center justify-between mb-2">
               <h3 className="text-base font-extrabold text-[#1f0d45]">เลือกภารกิจที่ต้องการเปลี่ยน</h3>
               <button type="button" onClick={() => setSwapPickerOpen(false)} className="w-9 h-9 rounded-full bg-[#ede9fe] grid place-items-center">
