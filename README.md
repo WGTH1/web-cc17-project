@@ -49,7 +49,7 @@ webcc17/
 ├── tests/test_ecoquest.py      # Automated QA Test Suite (pytest)
 ├── pyproject.toml              # ตั้งค่า Vercel entrypoint = "backend.main:app"
 ├── requirements.txt
-├── .env.example
+├── .env                        # ค่า config ฝั่ง Backend (ถูก .gitignore กันไม่ขึ้น Git)
 ├── .gitignore
 └── run-next.bat                # ตัวเปิด FastAPI (:8000) + Next.js (:3000) พร้อมกัน
 ```
@@ -84,11 +84,7 @@ python -m venv .venv
 ```
 
 ### 2. ตั้งค่าไฟล์ `.env` (สำหรับเปิดใช้ AI Vision & Tool Calling เต็มรูปแบบ)
-คัดลอก `.env.example` เป็น `.env` แล้วใส่ API Key ฝั่ง Backend:
-
-```powershell
-Copy-Item .env.example .env
-```
+เปิดไฟล์ `.env` (สร้างเตรียมไว้ให้แล้วและอยู่ใน `.gitignore`) แล้วเติม API Key ของคุณ:
 
 ตัวอย่างค่าใน `.env`:
 ```env
