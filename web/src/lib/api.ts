@@ -34,7 +34,34 @@ export function makeIdempotencyKey(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
-async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+let _sessionRefreshPromise: Promise<string | null> | null = null;
+
+async function refreshSessionToken(): Promise<string | null> {
+  if (_sessionRefreshPromise) return _sessionRefreshPromise;
+  _sessionRefreshPromise = (async () => {
+    try {
+      const res = await fetch("/api/auth/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      if (!res.ok) return null;
+      const created = (await res.json()) as { token?: string };
+      if (created?.token) {
+        setToken(created.token);
+        return created.token;
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      _sessionRefreshPromise = null;
+    }
+  })();
+  return _sessionRefreshPromise;
+}
+
+async function apiRequest<T>(path: string, options: RequestInit = {}, _retried401 = false): Promise<T> {
   const headers = new Headers(options.headers || undefined);
   const token = getToken();
   if (token) headers.set("X-EcoQuest-Token", token);
@@ -43,6 +70,14 @@ async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T
   }
 
   const res = await fetch(path, { ...options, headers });
+  if (res.status === 401 && !_retried401 && path !== "/api/auth/session") {
+    // Recover cleanly if a serverless instance recycled an ephemeral session store
+    if (typeof window !== "undefined") window.localStorage.removeItem(TOKEN_KEY);
+    const newToken = await refreshSessionToken();
+    if (newToken) {
+      return apiRequest<T>(path, options, true);
+    }
+  }
   let data: unknown = null;
   try {
     data = await res.json();

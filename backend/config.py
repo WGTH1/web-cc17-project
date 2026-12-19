@@ -26,7 +26,12 @@ except OSError:
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 _default_db = "sqlite:////tmp/ecoquest.db" if IS_VERCEL else f"sqlite:///{(BASE_DIR / 'ecoquest.db').as_posix()}"
-DATABASE_URL = os.getenv("DATABASE_URL", _default_db)
+DATABASE_URL = (
+    os.getenv("DATABASE_URL")
+    or os.getenv("POSTGRES_URL")
+    or os.getenv("POSTGRES_URL_NON_POOLING")
+    or _default_db
+).strip()
 
 # Optional Supabase metadata (publishable key is safe for public read-only catalog; NEVER expose service_role/secret key!)
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").strip()
