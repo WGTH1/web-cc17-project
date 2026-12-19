@@ -73,7 +73,7 @@ function Steps({ plan: p }: { plan: Plan }) {
 }
 
 export default function MyRoom() {
-  const { toast, setTotalXp, sessionVersion, openCoach } = useApp();
+  const { toast, setTotalXp, sessionVersion } = useApp();
   const [r, setRoom] = useState<Room>();
   const [data, setData] = useState<Catalog>();
   const [editing, edit] = useState("");
@@ -387,9 +387,6 @@ export default function MyRoom() {
           )}
           <small>รับโบนัส 100 XP เมื่อทำติดต่อกัน 7 วัน</small>
           {err && <p role="alert">{err}</p>}
-          <button className="underline underline-offset-4 self-start" onClick={openCoach}>
-            ถามคูเอสเพิ่มเติม
-          </button>
         </section>
         <section className="panel eq">
           <h2>ทีมประหยัดไฟ</h2>
@@ -466,7 +463,7 @@ export default function MyRoom() {
                   className={"suit-" + key}
                   width="72"
                   alt=""
-                  src="/assets/space-bird-jetpack.png"
+                  src="/assets/art/happy.webp"
                 />
                 {OUTFIT_NAMES[key] ?? key}
                 <small>{l > r.level ? "ปลดล็อกที่เลเวล " + l : "ใช้ได้แล้ว"}</small>

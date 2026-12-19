@@ -1,20 +1,28 @@
 "use client";
 
-import { FileUp, Lock, Upload } from "lucide-react";
+import { ChevronRight, FileUp, Lock, Upload } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useApp } from "@/components/AppContext";
+import { BillResult } from "@/components/BillResult";
 import { Modal } from "@/components/Modal";
 import { ecoApi } from "@/lib/api";
 import { evidenceBadgeClass, evidenceLabel, fmt, todayBangkokMonth } from "@/lib/format";
 import { readBill } from "@/lib/ocr";
+import { money, readRoom, total, type Room } from "@/lib/room";
 import type { ImpactDashboardResponse } from "@/lib/types";
 
 const MonthlyBillChart = dynamic(() => import("@/components/Charts").then((m) => m.MonthlyBillChart), { ssr: false });
 const MissionHistoryChart = dynamic(() => import("@/components/Charts").then((m) => m.MissionHistoryChart), {
   ssr: false,
 });
+
+const TABS = [
+  { id: "real", label: "ผลลัพธ์ของฉัน", short: "บิลจริง" },
+  { id: "forecast", label: "ผลประหยัดที่คาดการณ์", short: "คาดการณ์" },
+  { id: "example", label: "ทดลองดูตัวอย่าง", short: "ตัวอย่าง" },
+] as const;
 
 const MODES = [
   { id: "reduction", label: "ลดเวลาใช้" },
@@ -57,6 +65,8 @@ export default function ImpactPage() {
   const { setTotalXp, showReward, toast, recyclingOptions, sessionVersion } = useApp();
   const [dash, setDash] = useState<ImpactDashboardResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("real");
+  const [room, setRoom] = useState<Room>();
   const [calcMode, setCalcMode] = useState<(typeof MODES)[number]["id"]>("reduction");
   const [calcResult, setCalcResult] = useState<Record<string, unknown> | null>(null);
   const [watt, setWatt] = useState("1000");
@@ -97,6 +107,9 @@ export default function ImpactPage() {
 
   useEffect(() => {
     void load();
+    readRoom()
+      .then(setRoom)
+      .catch(() => setRoom(undefined));
   }, [load, sessionVersion]);
 
   if (!dash) {
@@ -120,32 +133,41 @@ export default function ImpactPage() {
   const prev = recs.length > 1 ? recs[recs.length - 2] : null;
   const curr = recs.length > 0 ? recs[recs.length - 1] : null;
   const saved = curr?.saved_kwh_vs_prev ?? 0;
-  const increased = saved < 0;
-  const maxKwh = Math.max(1, prev?.kwh_used ?? 0, curr?.kwh_used ?? 0);
 
-  const groups = [
+  const forecasts = [
     {
-      title: "จากบิลและมิเตอร์",
-      note: "เทียบบิลจริงของบ้านคุณแต่ละรอบ",
-      data: g.METER_BILL,
-      period: "",
-      empty: recs.length === 1 ? "มีบิลแล้ว 1 รอบ เพิ่มอีกรอบเพื่อเทียบ" : "ยังไม่มีบิล",
-    },
-    {
-      title: "จากภารกิจที่ทำ",
+      title: "จากภารกิจที่ทำแล้ว",
       note: "ประมาณจากเวลาที่คุณบอกว่าลดได้",
-      data: g.ESTIMATED,
-      period: "",
+      value: g.ESTIMATED.count ? `฿${fmt(g.ESTIMATED.baht_saved, 2)}` : "",
+      more: `${fmt(g.ESTIMATED.kwh_saved, 2)} หน่วย และ ${fmt(g.ESTIMATED.co2_kg_saved, 2)} kgCO₂e`,
       empty: "ยังไม่มีภารกิจที่คิดเป็นหน่วยไฟได้",
+      href: "/quests",
+      action: "ไปทำภารกิจ",
     },
     {
-      title: "โอกาสที่ยังลดได้",
+      title: "จากแผนของเครื่องใช้ในห้อง",
+      note: "ถ้าลดเวลาใช้ตามแผน 7 วันต่อเนื่องทั้งเดือน",
+      value: room?.plan ? `฿${money(room.plan.saving)} / เดือน` : "",
+      more: room ? `ตอนนี้ทั้งห้องใช้ประมาณ ฿${money(total(room.items))} / เดือน` : "",
+      empty: room?.items.length ? "ยังไม่ได้เริ่มแผน 7 วัน" : "ยังไม่มีเครื่องใช้ในห้อง",
+      href: "/room",
+      action: room?.items.length ? "ดูแผนในห้อง" : "เพิ่มเครื่องใช้",
+    },
+    {
+      title: "ถ้าเปลี่ยนเป็นรุ่นเบอร์ 5",
       note: g.POTENTIAL.label || "ค่าเฉลี่ยจากบ้านตัวอย่างของ กฟผ. ไม่ใช่ผลของคุณ",
-      data: g.POTENTIAL,
-      period: "/ปี",
+      value: g.POTENTIAL.count ? `฿${fmt(g.POTENTIAL.baht_saved, 0)} / ปี` : "",
+      more: `${fmt(g.POTENTIAL.kwh_saved, 0)} หน่วย และ ${fmt(g.POTENTIAL.co2_kg_saved, 0)} kgCO₂e ต่อปี`,
       empty: "ไม่มีบ้านตัวอย่างประเภทเดียวกัน",
+      href: "/demo-impact",
+      action: "ดูบ้านตัวอย่าง 30 หลัง",
     },
   ];
+  const uploadButton = (
+    <button type="button" onClick={openBill} className="btn-gold w-full">
+      <FileUp className="w-5 h-5" /> {recs.length ? "บันทึกบิลรอบใหม่" : "อัปโหลดบิล"}
+    </button>
+  );
 
   async function runCalc() {
     try {
@@ -252,6 +274,7 @@ export default function ImpactPage() {
       });
       setTotalXp(res.total_xp);
       setBillOpen(false);
+      setTab("real");
       setBlPrev("");
       setBlCurr("");
       setBlKwh("");
@@ -274,100 +297,154 @@ export default function ImpactPage() {
 
   return (
     <>
-      <div className="impact-banner">
-        <h1 className="text-2xl sm:text-3xl font-bold">ผลประหยัดของฉัน</h1>
-        {prev && curr ? (
-          <p className="mt-2">
-            รอบ {curr.period_label} ใช้ไฟต่อวัน{increased ? "เพิ่มขึ้น" : "ลดลง"}{" "}
-            <strong className={`tnum ${increased ? "text-bad" : "text-lime"}`}>
-              {fmt(Math.abs(curr.reduction_percent ?? 0), 1)}%
-            </strong>
-          </p>
-        ) : (
-          <p className="mt-2">บันทึกบิลสองรอบ แล้วดูว่าใช้ไฟลดลงจริงไหม</p>
-        )}
-        <button type="button" onClick={openBill} className="btn-gold mt-4">
-          <FileUp className="w-5 h-5" /> บันทึกบิลหรือมิเตอร์
-        </button>
+      <h1 className="text-2xl sm:text-3xl font-bold">ผลลัพธ์</h1>
+      <div className="grid grid-cols-3 gap-2" role="group" aria-label="เลือกชุดผลลัพธ์">
+        {TABS.map((t) => (
+          <button key={t.id} type="button" aria-pressed={tab === t.id} onClick={() => setTab(t.id)} className="choice">
+            <span className="sm:hidden">{t.short}</span>
+            <span className="hidden sm:inline">{t.label}</span>
+          </button>
+        ))}
       </div>
 
-      {prev && curr ? (
-        <section className="paper rounded-2xl p-4 sm:p-6">
-          <h2 className="text-lg font-bold mb-3">
-            {prev.period_label} เทียบกับ {curr.period_label}
-          </h2>
-          {[prev, curr].map((r) => (
-            <div key={r.id} className="grid grid-cols-[70px_1fr_auto] items-center gap-3 py-1 text-sm font-semibold tnum">
-              <span>{r.period_label}</span>
-              <span className="h-5 rounded bg-paper-2 overflow-hidden">
-                <span
-                  className={`block h-full ${r === prev ? "bg-ink-soft" : increased ? "bg-bad-strong" : "bg-brand"}`}
-                  style={{ width: `${(r.kwh_used / maxKwh) * 100}%` }}
-                />
-              </span>
-              <span>{fmt(r.kwh_used, 1)} หน่วย</span>
+      {tab === "real" ? (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-lg font-bold">ผลลัพธ์ของฉัน</h2>
+            <span className="tag">จากบิลและมิเตอร์ของบ้านคุณ</span>
+          </div>
+          {prev && curr ? (
+            <BillResult
+              prev={{ label: prev.period_label, kwh: prev.kwh_used }}
+              curr={{ label: curr.period_label, kwh: curr.kwh_used }}
+              percent={curr.reduction_percent ?? 0}
+              kwh={saved}
+              baht={curr.saved_baht_vs_prev ?? 0}
+              co2={curr.saved_co2_vs_prev ?? 0}
+            >
+              {uploadButton}
+            </BillResult>
+          ) : (
+            <section className="paper rounded-[20px] p-5 flex flex-col sm:flex-row items-center gap-5">
+              <img src="/assets/art/bill.webp" alt="" className="w-48 shrink-0" />
+              <div className="w-full">
+                <h3 className="text-xl font-bold">
+                  {curr ? "มีบิลแล้ว 1 รอบ เพิ่มอีกรอบเพื่อเทียบ" : "ยังไม่มีบิลของคุณ"}
+                </h3>
+                <p className="text-ink-soft my-2 tnum">
+                  {curr
+                    ? `รอบ ${curr.period_label} ใช้ ${fmt(curr.kwh_used, 1)} หน่วย ประมาณ ฿${fmt(curr.estimated_bill_baht, 0)}`
+                    : "บันทึกบิลสองรอบ แล้วดูว่าบ้านคุณใช้ไฟลดลงจริงไหม"}
+                </p>
+                {uploadButton}
+                {curr ? null : (
+                  <button
+                    type="button"
+                    onClick={() => setTab("example")}
+                    className="min-h-11 w-full mt-1 font-bold text-brand underline underline-offset-4"
+                  >
+                    ดูตัวอย่างก่อน
+                  </button>
+                )}
+              </div>
+            </section>
+          )}
+          {recs.length > 1 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <section className="surface rounded-2xl p-4 sm:p-5">
+                <h3 className="font-bold">ค่าไฟรายเดือน</h3>
+                <p className="text-sm text-mist mb-3">
+                  หน่วยไฟในบิล × {consts.reference_price} {consts.price_unit} จึงอาจต่างจากยอดที่จ่ายจริง
+                </p>
+                <MonthlyBillChart records={recs} unit="baht" />
+              </section>
+              <section className="surface rounded-2xl p-4 sm:p-5">
+                <h3 className="font-bold">หน่วยไฟแต่ละรอบบิล</h3>
+                <p className="text-sm text-mist mb-3">ตัวเลขตามที่บันทึกจากบิลหรือมิเตอร์</p>
+                <MonthlyBillChart records={recs} />
+              </section>
             </div>
-          ))}
-          <p className="mt-3 tnum">
-            {increased ? "ใช้เพิ่ม" : "ประหยัดได้"} <strong>{fmt(Math.abs(saved), 1)} หน่วย</strong> ประมาณ{" "}
-            {fmt(Math.abs(curr.saved_baht_vs_prev ?? 0), 0)} บาท และ {fmt(Math.abs(curr.saved_co2_vs_prev ?? 0), 2)}{" "}
-            kgCO₂e เทียบแบบเฉลี่ยต่อวัน
-          </p>
+          ) : null}
+          {recs.length > 0 ? (
+        <section className="surface rounded-2xl p-4 sm:p-6">
+          <h2 className="text-lg font-bold mb-2">รอบบิลที่บันทึกไว้</h2>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm min-w-[520px] tnum">
+              <thead className="text-mist text-left">
+                <tr className="border-b border-line">
+                  {["รอบบิล", "หน่วย", "วัน", "เฉลี่ย/วัน", "เทียบรอบก่อน", "ที่มา", "XP"].map((h) => (
+                    <th key={h} className="py-2.5 pr-3 font-semibold">
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {recs.map((r) => (
+                  <tr key={r.id} className="border-b border-line last:border-b-0">
+                    <td className="py-2.5 pr-3 font-bold">{r.period_label}</td>
+                    <td className="pr-3">{fmt(r.kwh_used, 1)}</td>
+                    <td className="pr-3">{r.days_in_period}</td>
+                    <td className="pr-3">{fmt(r.daily_kwh, 2)}</td>
+                    <td className="pr-3">
+                      {r.reduction_percent === null
+                        ? "ไม่มีรอบก่อน"
+                        : `${r.reduction_percent >= 0 ? "ลด " : "เพิ่ม "}${fmt(Math.abs(r.reduction_percent), 2)}%`}
+                    </td>
+                    <td className="pr-3">
+                      <span
+                        className={`px-2 py-0.5 rounded-md text-xs font-semibold whitespace-nowrap ${evidenceBadgeClass(r.evidence_level)}`}
+                      >
+                        {evidenceLabel(r.evidence_level)}
+                      </span>
+                    </td>
+                    <td>{r.reward_xp_awarded > 0 ? `+${r.reward_xp_awarded}` : "0"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
       ) : null}
+        </>
+      ) : null}
 
-      <section className="surface rounded-2xl p-4 sm:p-6">
-        <h2 className="text-lg font-bold">ตัวเลขสามกลุ่มที่ไม่นำมารวมกัน</h2>
-        <p className="text-sm text-mist mt-1">แต่ละกลุ่มน่าเชื่อถือไม่เท่ากัน จึงแยกไว้เพื่อไม่ให้นับซ้ำ</p>
-        <div className="mt-3 divide-y divide-line">
-          {groups.map((row) => (
-            <div key={row.title} className="py-3 md:flex md:items-baseline md:justify-between gap-6">
-              <div className="md:max-w-[55%]">
+      {tab === "forecast" ? (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-lg font-bold">ผลประหยัดที่คาดการณ์</h2>
+            <span className="tag wait">ค่าประมาณ ยังไม่ใช่ยอดในบิล</span>
+          </div>
+          <div className="grid md:grid-cols-3 gap-3">
+            {forecasts.map((row) => (
+              <section key={row.title} className="paper rounded-[20px] p-4 flex flex-col">
                 <h3 className="font-bold">{row.title}</h3>
-                <p className="text-sm text-mist">{row.note}</p>
-              </div>
-              {row.data.count ? (
-                <p className="tnum mt-1 md:mt-0 md:text-right">
-                  <strong className={row.period ? "text-snow" : row.data.kwh_saved < 0 ? "text-bad" : "text-lime"}>
-                    {fmt(row.data.kwh_saved, 1)} หน่วย{row.period}
-                  </strong>
-                  <span className="block text-sm text-mist">
-                    {fmt(row.data.baht_saved, 0)} บาท และ {fmt(row.data.co2_kg_saved, 1)} kgCO₂e
-                  </span>
-                </p>
-              ) : (
-                <p className="text-sm text-mist mt-1 md:mt-0">{row.empty}</p>
-              )}
-            </div>
-          ))}
-        </div>
-        <p className="text-xs text-mist mt-2">
-          คิดที่ {consts.reference_price} {consts.price_unit} และ {consts.emission_factor} {consts.emission_unit} จาก{" "}
-          {consts.source_file} ของ กฟผ.{" "}
-          <Link href="/demo-impact" className="text-gold font-semibold underline underline-offset-4">
-            ดูผลวิเคราะห์ 30 ครัวเรือน
-          </Link>
-        </p>
-      </section>
-
-      {recs.length > 0 || dash.mission_history.length > 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {recs.length > 0 ? (
-            <section className="surface rounded-2xl p-4 sm:p-5">
-              <h2 className="font-bold mb-3">หน่วยไฟแต่ละรอบบิล</h2>
-              <MonthlyBillChart records={recs} />
-            </section>
-          ) : null}
+                <p className="text-sm text-ink-soft">{row.note}</p>
+                {row.value ? (
+                  <>
+                    <strong className="text-3xl text-brand mt-2 tnum">{row.value}</strong>
+                    <span className="text-sm tnum">{row.more}</span>
+                  </>
+                ) : (
+                  <p className="mt-2">{row.empty}</p>
+                )}
+                <Link
+                  href={row.href}
+                  className="mt-auto pt-2 min-h-11 inline-flex items-center font-bold text-brand underline underline-offset-4"
+                >
+                  {row.action}
+                </Link>
+              </section>
+            ))}
+          </div>
+          <p className="text-sm text-mist">ตัวเลขแต่ละกลุ่มน่าเชื่อถือไม่เท่ากัน จึงไม่นำมารวมกัน เพื่อไม่ให้นับซ้ำ</p>
           {dash.mission_history.length > 0 ? (
             <section className="surface rounded-2xl p-4 sm:p-5">
-              <h2 className="font-bold mb-3">ภารกิจที่ทำสำเร็จ {dash.total_missions_completed} ครั้ง</h2>
+              <h3 className="font-bold mb-3">ภารกิจที่ทำสำเร็จ {dash.total_missions_completed} ครั้ง</h3>
               <MissionHistoryChart history={dash.mission_history} />
             </section>
           ) : null}
-        </div>
-      ) : null}
-
-      <section className="surface rounded-2xl p-4 sm:p-6">
+          <section className="surface rounded-2xl p-4 sm:p-6">
         <h2 className="text-lg font-bold mb-3">ลองคำนวณ</h2>
         <div className="flex flex-wrap gap-2 mb-4">
           {MODES.map((m) => (
@@ -458,48 +535,37 @@ export default function ImpactPage() {
           ) : null}
         </p>
       </section>
-
-      {recs.length > 0 ? (
-        <section className="surface rounded-2xl p-4 sm:p-6">
-          <h2 className="text-lg font-bold mb-2">รอบบิลที่บันทึกไว้</h2>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm min-w-[520px] tnum">
-              <thead className="text-mist text-left">
-                <tr className="border-b border-line">
-                  {["รอบบิล", "หน่วย", "วัน", "เฉลี่ย/วัน", "เทียบรอบก่อน", "ที่มา", "XP"].map((h) => (
-                    <th key={h} className="py-2.5 pr-3 font-semibold">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {recs.map((r) => (
-                  <tr key={r.id} className="border-b border-line last:border-b-0">
-                    <td className="py-2.5 pr-3 font-bold">{r.period_label}</td>
-                    <td className="pr-3">{fmt(r.kwh_used, 1)}</td>
-                    <td className="pr-3">{r.days_in_period}</td>
-                    <td className="pr-3">{fmt(r.daily_kwh, 2)}</td>
-                    <td className="pr-3">
-                      {r.reduction_percent === null
-                        ? "ไม่มีรอบก่อน"
-                        : `${r.reduction_percent >= 0 ? "ลด " : "เพิ่ม "}${fmt(Math.abs(r.reduction_percent), 2)}%`}
-                    </td>
-                    <td className="pr-3">
-                      <span
-                        className={`px-2 py-0.5 rounded-md text-xs font-semibold whitespace-nowrap ${evidenceBadgeClass(r.evidence_level)}`}
-                      >
-                        {evidenceLabel(r.evidence_level)}
-                      </span>
-                    </td>
-                    <td>{r.reward_xp_awarded > 0 ? `+${r.reward_xp_awarded}` : "0"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
+        </>
       ) : null}
+
+      {tab === "example" ? (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-lg font-bold">ทดลองดูตัวอย่าง</h2>
+            <span className="tag demo">ข้อมูลตัวอย่าง</span>
+          </div>
+          <BillResult
+            prev={{ label: "เดือนก่อน", kwh: 300 }}
+            curr={{ label: "เดือนนี้", kwh: 250 }}
+            percent={(50 / 300) * 100}
+            kwh={50}
+            baht={50 * consts.reference_price}
+            co2={50 * consts.emission_factor}
+          >
+            <p className="font-bold">ดูผลของคุณเอง</p>
+            {uploadButton}
+          </BillResult>
+          <Link href="/demo-impact" className="room-line">
+            <span>ผลวิเคราะห์ 30 ครัวเรือนจากข้อมูล กฟผ.</span>
+            <ChevronRight className="w-5 h-5" />
+          </Link>
+        </>
+      ) : null}
+
+      <p className="text-xs text-mist">
+        คิดที่ {consts.reference_price} {consts.price_unit} และ {consts.emission_factor} {consts.emission_unit} จาก{" "}
+        {consts.source_file} ของ กฟผ.
+      </p>
 
       {billOpen ? (
         <Modal title="บันทึกรอบบิล" onClose={() => setBillOpen(false)}>

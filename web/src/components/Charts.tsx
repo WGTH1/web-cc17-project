@@ -17,17 +17,18 @@ import type { DemoImpactResponse, EnergyRecord } from "@/lib/types";
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, LineElement, PointElement, ArcElement, Tooltip, Legend);
 
-const TICK_COLOR = "#bad5d1";
-const GRID_COLOR = "rgba(186, 213, 209, 0.16)";
+const TICK_COLOR = "#c5d2f3";
+const GRID_COLOR = "rgba(197, 210, 243, 0.18)";
 
-export function MonthlyBillChart({ records }: { records: EnergyRecord[] }) {
+export function MonthlyBillChart({ records, unit = "kwh" }: { records: EnergyRecord[]; unit?: "kwh" | "baht" }) {
+  const baht = unit === "baht";
   const data = {
     labels: records.map((r) => r.period_label),
     datasets: [
       {
-        label: "หน่วยไฟรวม (kWh)",
-        data: records.map((r) => r.kwh_used),
-        backgroundColor: "#b8ee6f",
+        label: baht ? "ค่าไฟโดยประมาณ (บาท)" : "หน่วยไฟรวม (kWh)",
+        data: records.map((r) => (baht ? r.estimated_bill_baht : r.kwh_used)),
+        backgroundColor: baht ? "#ffd21e" : "#a9f03a",
         borderRadius: 4,
       },
     ],
@@ -57,8 +58,8 @@ export function MissionHistoryChart({
     labels: history.map((h) => h.date.slice(5)),
     datasets: [
       { label: "สำรวจ", data: history.map((h) => h.DISCOVERY || 0), backgroundColor: "#6fc4d8", borderRadius: 4 },
-      { label: "เรียนรู้", data: history.map((h) => h.KNOWLEDGE || 0), backgroundColor: "#ffc83d", borderRadius: 4 },
-      { label: "ลงมือทำ", data: history.map((h) => h.ACTION || 0), backgroundColor: "#b8ee6f", borderRadius: 4 },
+      { label: "เรียนรู้", data: history.map((h) => h.KNOWLEDGE || 0), backgroundColor: "#ffd21e", borderRadius: 4 },
+      { label: "ลงมือทำ", data: history.map((h) => h.ACTION || 0), backgroundColor: "#a9f03a", borderRadius: 4 },
     ],
   };
   const options: ChartOptions<"bar"> = {
@@ -82,8 +83,8 @@ export function DemoApplianceRankingChart({ ranking }: { ranking: DemoImpactResp
   const data = {
     labels: top.map((r) => r.appliance_th),
     datasets: [
-      { label: "ศักยภาพลดไฟ (kWh/ปี)", data: top.map((r) => r.kwh_saving_yr), backgroundColor: "#b8ee6f", borderRadius: 4 },
-      { label: "ลดคาร์บอน (kgCO₂e/ปี)", data: top.map((r) => r.co2_saving_yr), backgroundColor: "#ffc83d", borderRadius: 4 },
+      { label: "ศักยภาพลดไฟ (kWh/ปี)", data: top.map((r) => r.kwh_saving_yr), backgroundColor: "#a9f03a", borderRadius: 4 },
+      { label: "ลดคาร์บอน (kgCO₂e/ปี)", data: top.map((r) => r.co2_saving_yr), backgroundColor: "#ffd21e", borderRadius: 4 },
     ],
   };
   const options: ChartOptions<"bar"> = {
@@ -109,9 +110,9 @@ export function DemoLabel5Doughnut({ dist }: { dist: DemoImpactResponse["label5_
     datasets: [
       {
         data: [dist.has_label5, dist.no_label5, dist.unknown],
-        backgroundColor: ["#b8ee6f", "#ffc83d", "#7d9c9a"],
+        backgroundColor: ["#a9f03a", "#ffd21e", "#8f9dc2"],
         borderWidth: 2,
-        borderColor: "#0a3a45",
+        borderColor: "#13296f",
       },
     ],
   };

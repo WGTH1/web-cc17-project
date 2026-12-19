@@ -3,11 +3,38 @@
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { motionOn, setMotion } from "@/lib/motion";
 import { useApp } from "@/components/AppContext";
 import { EcoIcon } from "@/components/EcoIcon";
 import { ecoApi } from "@/lib/api";
 import { evidenceLabel, fmtBangkokDateTime, HOME_TYPES } from "@/lib/format";
 import type { MetaStatusResponse, UserData } from "@/lib/types";
+
+function MotionSwitch() {
+  const [on, setOn] = useState(true);
+  useEffect(() => setOn(motionOn()), []);
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label="ภาพเคลื่อนไหว"
+      className="room-line text-left"
+      onClick={() => {
+        setMotion(!on);
+        setOn(!on);
+      }}
+    >
+      <span>
+        ภาพเคลื่อนไหว
+        <span className="block text-sm text-mist">{on ? "เปิดอยู่" : "ปิดอยู่"} (จำไว้ในเบราว์เซอร์นี้)</span>
+      </span>
+      <span aria-hidden="true" className={`w-13 h-8 rounded-full p-1 shrink-0 ${on ? "bg-brand" : "bg-inset"}`}>
+        <span className={`block w-6 h-6 rounded-full bg-white transition-transform ${on ? "translate-x-5" : ""}`} />
+      </span>
+    </button>
+  );
+}
 
 export default function ProfilePage() {
   const { applianceOptions, refreshUser, setTotalXp, toast, sessionVersion } = useApp();
@@ -157,6 +184,14 @@ export default function ProfilePage() {
           </button>
         </form>
       </section>
+
+      <div className="grid sm:grid-cols-2 gap-3">
+        <MotionSwitch />
+        <Link href="/ecodex" className="room-line">
+          <span>สมุดสะสม EcoDex</span>
+          <ChevronRight className="w-5 h-5" />
+        </Link>
+      </div>
 
       <div className="grid md:grid-cols-2 gap-4 items-start">
         <section className="surface rounded-2xl p-4 sm:p-6">

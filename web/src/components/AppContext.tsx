@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { ecoApi, onSessionReset } from "@/lib/api";
+import { applyMotion } from "@/lib/motion";
 import type { MetaStatusResponse, RewardPayload, UserData } from "@/lib/types";
 
 interface ToastItem {
@@ -101,6 +102,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    applyMotion();
     void boot();
   }, [boot]);
 
@@ -151,7 +153,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     <AppContext.Provider value={value}>
       {children}
       {/* Toast Stack */}
-      <div role="status" className="fixed bottom-[calc(84px+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-[120] w-[calc(100%-28px)] max-w-[420px] flex flex-col gap-2 pointer-events-none">
+      <div role="status" className="fixed bottom-[calc(96px+env(safe-area-inset-bottom))] lg:bottom-6 left-1/2 -translate-x-1/2 z-[120] w-[calc(100%-28px)] max-w-[420px] flex flex-col gap-2 pointer-events-none">
         {toasts.map((t) => (
           <div
             key={t.id}

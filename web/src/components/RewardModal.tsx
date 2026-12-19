@@ -2,8 +2,34 @@
 
 import Link from "next/link";
 import { evidenceLabel, fmt } from "@/lib/format";
+import { useCountUp } from "@/lib/motion";
 import { useApp } from "./AppContext";
 import { Modal } from "./Modal";
+
+function Gained({ xp }: { xp: number }) {
+  const shown = useCountUp(xp, 900);
+  return (
+    <div className="win-art">
+      <span className="tnum" aria-label={`ได้ ${xp} XP`}>
+        +{Math.round(shown)} XP
+      </span>
+      {Array.from({ length: 10 }, (_, i) => (
+        <i
+          key={i}
+          aria-hidden="true"
+          style={
+            {
+              "--x": `${Math.round(Math.cos((i / 10) * 2 * Math.PI) * 150)}px`,
+              "--y": `${Math.round(Math.sin((i / 10) * 2 * Math.PI) * 70)}px`,
+              animationDelay: `${(i % 3) * 0.12}s`,
+            } as React.CSSProperties
+          }
+        />
+      ))}
+      <img src="/assets/art/cheer.webp" alt="" className="floaty" />
+    </div>
+  );
+}
 
 export function RewardModal() {
   const { reward, closeReward } = useApp();
@@ -15,7 +41,7 @@ export function RewardModal() {
 
   return (
     <Modal title={reward.title} onClose={closeReward}>
-      {gained > 0 ? <div className="win-art text-white">+{gained} XP</div> : null}
+      {gained > 0 ? <Gained xp={gained} /> : null}
       {reward.subtitle ? <p>{reward.subtitle}</p> : null}
       {reward.bonusXp ? <p className="text-sm text-ink-soft">รวมโบนัสประจำวัน {reward.bonusXp} XP แล้ว</p> : null}
       {reward.extraNote ? <p className="text-sm text-ink-soft mt-1">{reward.extraNote}</p> : null}

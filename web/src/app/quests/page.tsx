@@ -79,6 +79,15 @@ export default function QuestsPage() {
     void load();
   }, [load, sessionVersion]);
 
+  // The home page links straight to one mission with #m<id>.
+  useEffect(() => {
+    const id = /^#m(\d+)$/.exec(window.location.hash)?.[1];
+    if (!data || !id) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    const wanted = data.missions.find((m) => m.daily_mission_id === Number(id));
+    if (wanted) setDetail(wanted);
+  }, [data]);
+
   if (!data) {
     return loadError ? (
       <div role="alert" className="surface rounded-2xl p-6 flex flex-col items-center gap-3 text-center">
@@ -101,7 +110,8 @@ export default function QuestsPage() {
     { key: "DISCOVERY" as const, label: "สำรวจ", hint: `วันนี้ได้แล้ว ${goal.discovery_xp_earned} จาก ${goal.discovery_xp_cap} XP` },
     { key: "KNOWLEDGE" as const, label: "เรียนรู้", hint: "ข้อละ 10 XP" },
   ];
-  const featuredId = missions.find((m) => m.mission_type === "ACTION" && m.status === "AVAILABLE")?.daily_mission_id;
+  const open = missions.filter((m) => m.mission_type === "ACTION" && m.status === "AVAILABLE");
+  const featuredId = (open.find((m) => m.target_appliance) ?? open[0])?.daily_mission_id;
 
   async function handleSwap(id: number) {
     if (busy) return;

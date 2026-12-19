@@ -1,21 +1,31 @@
 "use client";
 
-import { ChevronRight, ScanLine, Sofa } from "lucide-react";
+import { ChevronRight, Flame, Gift, Lightbulb, PiggyBank, ScanLine } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useApp } from "@/components/AppContext";
+import { ApplianceArt } from "@/components/ApplianceArt";
 import { Flight } from "@/components/Flight";
-import { readRoom, Room, total, money } from "@/lib/room";
+import { Planet } from "@/components/Planet";
 import { ecoApi } from "@/lib/api";
 import { fmt, shortSourceLabel } from "@/lib/format";
+import { useCountUp } from "@/lib/motion";
+import { money, readRoom, total, type Room } from "@/lib/room";
 import type { HomeResponse } from "@/lib/types";
 
+/** Picture names follow the appliance types used in the room. */
+const artKind = (target: string) =>
+  target.includes("หลอด") ? "หลอด LED" : target.includes("ตู้เย็น") ? "ตู้เย็น" : target;
+
 export default function HomePage() {
-  const { setTotalXp, openCoach, showOnboarding, sessionVersion } = useApp();
+  const { setTotalXp, showOnboarding, sessionVersion } = useApp();
   const [data, setData] = useState<HomeResponse | null>(null);
   const [room, setRoom] = useState<Room>();
   const [error, setError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
+  const bill = data?.impact_preview.meter_bill ?? null;
+  const est = data?.impact_preview.estimated;
+  const saved = useCountUp(Math.abs(bill ? bill.saved_baht : (est?.baht ?? 0)));
 
   useEffect(() => {
     if (showOnboarding) return;
@@ -53,8 +63,7 @@ export default function HomePage() {
       </div>
     );
   }
-
-  if (!data) {
+  if (!data || !est) {
     return (
       <p role="status" className="py-20 text-center text-mist">
         กำลังโหลดข้อมูลวันนี้…
@@ -62,142 +71,165 @@ export default function HomePage() {
     );
   }
 
-  const { user, daily_goal: goal, streak, recommendation: rec, impact_preview: imp, ecodex_progress: dex } = data;
-  const remaining = Math.max(0, goal.target_count - goal.display_completed);
-  const bill = imp.meter_bill;
+  const { user, daily_goal: goal, streak, recommendation: rec, impact_preview: imp } = data;
+  const { level } = user;
+  const today = goal.display_completed;
+  const remaining = Math.max(0, goal.target_count - today);
+  const worse = !!bill && bill.saved_kwh < 0;
+  const better = !!bill && bill.saved_kwh > 0;
+
+  // The planet only reacts to things that happened: missions, the daily goal and real bills.
+  const stage = Math.max(
+    0,
+    Math.min(3, 1 + (today > 0 ? 1 : 0) + (goal.bonus_claimed || est.kwh > 0 ? 1 : 0) + (better ? 1 : worse ? -1 : 0)),
+  );
+  const mood = goal.bonus_claimed ? "cheer" : today > 0 ? "happy" : worse ? "think" : better ? "happy" : "ready";
+  const headline = goal.bonus_claimed
+    ? "ครบเป้าหมายวันนี้แล้ว เยี่ยมมาก!"
+    : today > 0
+      ? "🚀 วันนี้ดาวของคุณสดใสขึ้นแล้ว!"
+      : worse
+        ? "บิลล่าสุดใช้ไฟเพิ่มขึ้น มาช่วยดาวให้กลับมาสดใสกัน"
+        : "ทำภารกิจแรกของวันให้ดาวสดใสขึ้น";
+  const next = goal.bonus_claimed
+    ? `รับโบนัส ${goal.bonus_xp} XP ของวันนี้แล้ว`
+    : remaining > 0
+      ? `ทำอีก ${remaining} ภารกิจเพื่อรับ ${goal.bonus_xp} XP`
+      : `เหลือภารกิจลงมือทำ 1 ข้อ เพื่อรับ ${goal.bonus_xp} XP`;
 
   return (
-    <>
-      <section className="launch">
-        <div className="brief">
-          <h1>รู้ค่าไฟของเครื่องใช้แต่ละชิ้นจากรูปถ่าย</h1>
-          <p>ถ่ายป้ายกำลังไฟ ดูว่าเดือนละกี่บาท แล้วลองลดเวลาใช้ก่อนลงมือจริง</p>
-          <div className="actions">
-            <Link href="/scan" className="btn-gold">
-              <ScanLine className="w-5 h-5" /> สแกนเครื่องใช้ไฟฟ้า
-            </Link>
-            <Link href="/room" className="btn-line">
-              <Sofa className="w-5 h-5" /> ห้องของฉัน
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {room && room.items.length > 0 && (
-        <Link href="/room" className="room-line">
-          <span>
-            ทั้งห้องใช้ไฟประมาณ <b className="tnum">{money(total(room.items))} บาท/เดือน</b>
-          </span>
-          <span className="go">
-            {room.plan ? `แผน 7 วัน ทำแล้ว ${room.plan.days.length} วัน` : "วางแผนลดค่าไฟ"}
-            <ChevronRight className="w-4 h-4" />
-          </span>
-        </Link>
-      )}
-
-      <section className="paper rounded-2xl p-4 sm:p-6 grid md:grid-cols-2 gap-5 md:gap-8">
-        <div>
-          <div className="flex items-baseline justify-between gap-3">
-            <h2 className="text-xl font-bold">เป้าหมายวันนี้</h2>
-            <span className="font-bold tnum">
-              {goal.display_completed} จาก {goal.target_count}
+    <div className="grid lg:grid-cols-[1.05fr_1fr] gap-4 lg:gap-8 items-start">
+      <section className="lg:sticky lg:top-20 min-w-0">
+        <h1 className="text-3xl font-bold text-center">ดาวของฉัน</h1>
+        <div className="max-w-[440px] mx-auto mt-2">
+          <div className="flex items-center gap-3">
+            <span className="rounded-full bg-raised px-3 py-1 font-bold whitespace-nowrap">Lv. {level.level}</span>
+            <div
+              className="xp-bar flex-1"
+              role="progressbar"
+              aria-label="XP ในเลเวลนี้"
+              aria-valuenow={level.level_xp}
+              aria-valuemin={0}
+              aria-valuemax={level.level_span}
+            >
+              <i style={{ width: `${level.progress_pct}%` }} />
+            </div>
+            <span className="font-bold whitespace-nowrap tnum">
+              {level.level_xp} / {level.level_span} XP
             </span>
           </div>
-          <div className="grid grid-cols-3 gap-1.5 my-3" aria-hidden="true">
-            {[0, 1, 2].map((i) => (
-              <span
-                key={i}
-                className={`h-2.5 rounded-full ${i < goal.display_completed ? "bg-brand" : "bg-paper-line"}`}
-              />
-            ))}
-          </div>
-          <p className="text-sm text-ink-soft">
-            {goal.bonus_claimed
-              ? `รับโบนัส ${goal.bonus_xp} XP ของวันนี้แล้ว`
-              : remaining > 0
-                ? `ทำอีก ${remaining} ภารกิจ รับโบนัส ${goal.bonus_xp} XP`
-                : `เหลือภารกิจลงมือทำ 1 ข้อ เพื่อรับโบนัส ${goal.bonus_xp} XP`}
-          </p>
-          <p className="text-sm text-ink-soft">
-            {user.display_name} เลเวล {user.level.level}
-            {streak.current_streak > 0 ? ` ทำต่อเนื่อง ${streak.current_streak} วัน` : ""}
+          <p className="text-sm text-mist text-center mt-1 tnum">
+            อีก {Math.max(0, level.level_span - level.level_xp)} XP ถึงเลเวล {level.level + 1}
           </p>
         </div>
-        <div className="flex flex-col gap-3 justify-between border-t md:border-t-0 md:border-l border-paper-line pt-4 md:pt-0 md:pl-8">
-          <div>
-            <h3 className="font-bold">{rec.title}</h3>
-            <p className="text-sm mt-1">
-              <a
-                href={rec.source_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-brand font-semibold underline underline-offset-4"
-              >
-                {shortSourceLabel(rec.source_file)}
-              </a>
-              <span className="text-ink-soft"> หรือ </span>
-              <button
-                type="button"
-                onClick={openCoach}
-                className="text-brand font-semibold underline underline-offset-4"
-              >
-                ถามคูเอสต่อ
-              </button>
-            </p>
-          </div>
-          <Link href="/quests" className="btn-soft">
-            เลือกภารกิจวันนี้
-          </Link>
+        <Planet stage={stage} mood={mood} />
+        <div className="text-center mt-2">
+          <p className="text-lg font-bold">{headline}</p>
+          <p className="text-gold font-bold">{next}</p>
+          <p className="text-xs text-mist mt-1">ดาวสดใสขึ้นเมื่อทำภารกิจหรือบิลลดลง และหม่นลงเมื่อบิลเพิ่มขึ้น</p>
         </div>
       </section>
 
-      <section className="surface rounded-2xl p-4 sm:p-6">
-        <div className="flex items-baseline justify-between gap-3">
-          <h2 className="text-lg font-bold">ผลประหยัดจากภารกิจ</h2>
-          <Link
-            href="/impact"
-            className="text-sm font-bold text-gold underline underline-offset-4 whitespace-nowrap"
-          >
-            ดูผลทั้งหมด
-          </Link>
-        </div>
-        {imp.estimated.kwh > 0 ? (
-          <p className="mt-2 tnum">
-            ประมาณ <strong className="text-lime text-xl">{fmt(imp.estimated.kwh, 2)} หน่วย</strong> คิดเป็น{" "}
-            {fmt(imp.estimated.baht, 2)} บาท และ {fmt(imp.estimated.co2_kg, 2)} kgCO₂e
-          </p>
-        ) : (
-          <p className="mt-2 text-mist">ยังไม่มี ทำภารกิจข้อที่บอกหน่วยไฟ แล้วตัวเลขจะขึ้นที่นี่</p>
-        )}
-        {bill ? (
-          <p className="mt-1 text-sm text-mist tnum">
-            บิลรอบ {bill.period_label} {bill.reduction_percent >= 0 ? "ลดลง" : "เพิ่มขึ้น"}{" "}
-            {fmt(Math.abs(bill.reduction_percent), 2)}% ({fmt(Math.abs(bill.saved_kwh), 1)} หน่วย)
-          </p>
-        ) : null}
-        <p className="mt-3 text-xs text-mist">
-          คิดที่ {imp.constants.reference_price} บาท และ {imp.constants.emission_factor} kgCO₂e ต่อหน่วย
-          จากข้อมูล กฟผ.
-        </p>
-      </section>
+      <div className="flex flex-col gap-3 min-w-0">
+        <Link href="/scan" className="btn-gold w-full">
+          <ScanLine className="w-6 h-6" /> สแกนเครื่องใช้ไฟฟ้า
+        </Link>
 
-      <Flight outfit={room?.outfit} />
+        <Link href="/impact" className="paper rounded-[20px] p-4 flex items-center gap-4 hover:bg-paper-2">
+          <PiggyBank className="w-11 h-11 shrink-0 text-brand" aria-hidden="true" />
+          <span className="flex-1 min-w-0">
+            {bill || est.baht > 0 ? (
+              <>
+                <span className="block font-bold">
+                  {bill ? (worse ? "บิลล่าสุดจ่ายเพิ่ม" : "ประหยัดจากบิลล่าสุด") : "ประหยัดจากภารกิจ (ประมาณ)"}
+                </span>
+                <strong className={`block text-4xl leading-tight tnum ${worse ? "text-bad-ink" : "text-brand"}`}>
+                  ฿{fmt(saved, bill ? 0 : 2)}
+                </strong>
+                <span className="block text-sm text-ink-soft tnum">
+                  {bill
+                    ? `รอบ ${bill.period_label} ${worse ? "ใช้เพิ่ม" : "ลดได้"} ${fmt(Math.abs(bill.saved_kwh), 1)} หน่วย`
+                    : `${fmt(est.kwh, 2)} หน่วย และ ${fmt(est.co2_kg, 2)} kgCO₂e`}
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="block font-bold">เงินที่ประหยัดได้</span>
+                <span className="block text-sm text-ink-soft">ทำภารกิจลดใช้ไฟหรือบันทึกบิล แล้วตัวเลขจะขึ้นที่นี่</span>
+              </>
+            )}
+          </span>
+          <ChevronRight className="w-5 h-5 shrink-0" />
+        </Link>
 
-      <div className="grid sm:grid-cols-2 gap-3">
-        <Link href="/ecodex" className="room-line">
-          <span>
-            สมุดสะสม EcoDex{" "}
+        <Link href="/quests" className="paper rounded-[20px] p-4 block hover:bg-paper-2">
+          <span className="flex items-center justify-between gap-3">
+            <b className="text-xl">ภารกิจวันนี้</b>
             <b className="tnum">
-              {dex.discovered}/{dex.total_categories}
+              {today}/{goal.target_count}
             </b>
           </span>
-          <ChevronRight className="w-5 h-5" />
+          <span className="flex gap-1.5 mt-3" aria-hidden="true">
+            {Array.from({ length: goal.target_count }, (_, i) => (
+              <span key={i} className={`h-3 flex-1 rounded-full ${i < today ? "bg-brand" : "bg-paper-line"}`} />
+            ))}
+          </span>
+          {streak.current_streak > 0 ? (
+            <span className="flex items-center gap-1 mt-2 text-sm text-ink-soft">
+              <Flame className="w-4 h-4" /> ทำต่อเนื่อง {streak.current_streak} วัน
+            </span>
+          ) : null}
         </Link>
-        <Link href="/demo-impact" className="room-line">
-          <span>ผลวิเคราะห์ 30 ครัวเรือนของ กฟผ.</span>
-          <ChevronRight className="w-5 h-5" />
-        </Link>
+
+        <div className="bg-paper-2 text-ink rounded-[20px] p-4">
+          <Link
+            href={rec.daily_mission_id ? `/quests#m${rec.daily_mission_id}` : "/quests"}
+            className="flex items-center gap-3"
+          >
+            {rec.target_appliance ? (
+              <ApplianceArt kind={artKind(rec.target_appliance)} className="w-14 h-14 shrink-0" />
+            ) : (
+              <Lightbulb className="w-11 h-11 shrink-0" fill="#ffd21e" />
+            )}
+            <span className="flex-1 min-w-0">
+              <span className="block text-sm text-ink-soft">
+                {rec.target_appliance ? `แนะนำเพราะคุณมี${rec.target_appliance}` : "แนะนำสำหรับวันนี้"}
+              </span>
+              <b className="block leading-snug">{rec.title}</b>
+            </span>
+            {rec.xp_reward > 0 ? (
+              <span className="flex items-center gap-1 font-bold text-brand whitespace-nowrap tnum">
+                <Gift className="w-5 h-5" /> +{rec.xp_reward} XP
+              </span>
+            ) : null}
+          </Link>
+          <a
+            href={rec.source_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center min-h-11 -mb-2 text-xs text-ink-soft underline underline-offset-4"
+          >
+            ที่มา {shortSourceLabel(rec.source_file)}
+          </a>
+        </div>
+
+        <Flight outfit={room?.outfit} />
+
+        {room && room.items.length > 0 ? (
+          <Link href="/room" className="room-line">
+            <span>
+              ทั้งห้องใช้ไฟประมาณ <b className="tnum">{money(total(room.items))} บาท/เดือน</b>
+            </span>
+            <span className="go">
+              {room.plan ? `แผน 7 วัน ทำแล้ว ${room.plan.days.length} วัน` : "วางแผนลดค่าไฟ"}
+              <ChevronRight className="w-4 h-4" />
+            </span>
+          </Link>
+        ) : null}
+        <p className="text-xs text-mist">
+          คิดที่ {imp.constants.reference_price} บาท และ {imp.constants.emission_factor} kgCO₂e ต่อหน่วย จากข้อมูล กฟผ.
+        </p>
       </div>
-    </>
+    </div>
   );
 }

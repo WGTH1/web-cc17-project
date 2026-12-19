@@ -106,6 +106,7 @@ export interface HomeResponse {
   recommendation: {
     daily_mission_id?: number | null;
     title: string;
+    target_appliance?: string | null;
     mission_type: string;
     xp_reward: number;
     message: string;
