@@ -17,6 +17,7 @@ import { useApp } from "./AppContext";
 import { CoachDrawer } from "./CoachDrawer";
 import { OnboardingModal } from "./OnboardingModal";
 import { RewardModal } from "./RewardModal";
+import { SponsorsFooter } from "./SponsorsFooter";
 
 const NAV_ITEMS = [
   { href: "/", label: "หน้าหลัก", icon: Home },
@@ -99,6 +100,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           children
         )}
       </main>
+
+      {!pathname.startsWith("/scan") ? <SponsorsFooter /> : null}
 
       {/* Desktop Floating AI Coach Button */}
       <button
