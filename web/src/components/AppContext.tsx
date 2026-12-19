@@ -58,7 +58,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const toast = useCallback((message: string, kind: "default" | "error" | "gold" = "default") => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
-    setToasts((prev) => [...prev, { id, message, kind }]);
+    setToasts((prev) => {
+      const deduped = prev.filter((t) => !(t.message === message && t.kind === kind));
+      return [...deduped, { id, message, kind }].slice(-2);
+    });
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 3200);

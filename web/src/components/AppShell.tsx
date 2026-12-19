@@ -19,7 +19,7 @@ const NAV_ITEMS = [
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { ready, bootError, totalXp, openCoach, retryBoot } = useApp();
+  const { ready, bootError, totalXp, openCoach, retryBoot, showOnboarding } = useApp();
 
   return (
     <div className="w-full max-w-[540px] md:max-w-[780px] lg:max-w-[1080px] xl:max-w-[1180px] mx-auto min-h-[100dvh] pb-[calc(6rem+env(safe-area-inset-bottom))]">
@@ -62,7 +62,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <RefreshCw className="w-4 h-4" /> ลองใหม่
             </button>
           </div>
-        ) : (
+        ) : showOnboarding ? null : (
           children
         )}
       </main>

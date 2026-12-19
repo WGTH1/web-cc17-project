@@ -866,7 +866,9 @@ def test_parallel_requests(client):
 def test_health_endpoint(client):
     res = client.get("/api/health")
     assert res.status_code == 200
-    assert res.json() == {"status": "ok"}
+    body = res.json()
+    assert body["status"] == "ok"
+    assert body["database"] in ("sqlite", "postgres")
 
 
 def test_room_stability_preview_lowercase_join_and_corrupt_json(client):
@@ -1068,3 +1070,16 @@ def test_knowledge_search_cache_consistency(client):
         custom1 = search_egat_knowledge(db, "ฉลากเบอร์ 5 โรงไฟฟ้า", limit=4)
         custom2 = search_egat_knowledge(db, "ฉลากเบอร์ 5 โรงไฟฟ้า", limit=4)
         assert custom1 == custom2
+
+
+def test_home_recommends_missions_for_owned_appliances(client):
+    headers, _ = _create_user(client, "OwnFan", ["พัดลม"])
+    rec = client.get("/api/home", headers=headers).json()["recommendation"]
+    actions = [
+        m
+        for m in client.get("/api/missions/today", headers=headers).json()["missions"]
+        if m["mission_type"] == "ACTION"
+    ]
+    assert rec["target_appliance"] in (None, "พัดลม")
+    if any(m["target_appliance"] == "พัดลม" for m in actions):
+        assert rec["target_appliance"] == "พัดลม"

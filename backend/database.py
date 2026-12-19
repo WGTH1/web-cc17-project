@@ -64,5 +64,5 @@ def get_db():
 
 
 def init_schema():
-    from backend import models  # noqa: F401
+    from backend import models, room  # noqa: F401
     Base.metadata.create_all(bind=engine)

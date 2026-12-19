@@ -54,9 +54,11 @@ from backend.config import (
     today_bangkok_str,
 )
 from backend.csv_importer import import_all_csvs
-from backend.database import SessionLocal, get_db, init_schema
+from backend.database import IS_POSTGRES, IS_SQLITE, SessionLocal, get_db, init_schema
 from backend.demo_impact import analyze_sample_households
 from backend.mission_service import (
+    _mission_matches_user,
+    _user_appliance_names,
     _goal_dict,
     check_and_unlock_achievements,
     complete_daily_mission,
@@ -118,10 +120,25 @@ def _ensure_db_ready() -> None:
         if _db_ready:
             return
         init_schema()
+        if IS_VERCEL and IS_SQLITE:
+            logger.error(
+                "Running on Vercel with ephemeral SQLite (/tmp/ecoquest.db). "
+                "Set DATABASE_URL to PostgreSQL (Supabase) so user sessions persist across instances."
+            )
         with SessionLocal() as db:
             # Auto-import CSVs idempotently if DB is empty
-            if db.query(EgatCarbonFactor).count() == 0 or db.query(EgatKnowledge).count() == 0 or db.query(Mission).count() == 0:
-                import_all_csvs(db)
+            needs_seed = (
+                db.query(EgatCarbonFactor).count() == 0
+                or db.query(EgatKnowledge).count() == 0
+                or db.query(EgatAppliance).count() == 0
+                or db.query(Mission).count() == 0
+            )
+            if needs_seed:
+                try:
+                    import_all_csvs(db)
+                except IntegrityError:
+                    # Another serverless instance seeded concurrently
+                    db.rollback()
         _db_ready = True
 
 
@@ -362,6 +379,7 @@ def api_meta_status(db: Session = Depends(get_db)):
         "app": "EcoQuest — Play Today, Save Tomorrow",
         "event": "Click Camp 17 Mini Hackathon (กฟผ.)",
         "today_bangkok": today_bangkok_str(),
+        "database_backend": "postgres" if IS_POSTGRES else "sqlite",
         "ai_provider_mode": active_ai_provider(),
         "vision_provider_mode": active_ai_provider("vision"),
         "vision_api_ready": active_ai_provider("vision") in ("gemini", "openai"),
@@ -509,7 +527,18 @@ def api_home(user: User = Depends(get_current_user), db: Session = Depends(get_d
     )
 
     # Grounded AI Recommendation card from user's available mission + EGAT KB
-    next_dm = next((d for d in dms if d.status == "AVAILABLE" and d.mission.mission_type == "ACTION"), None)
+    owned = _user_appliance_names(db, user.id)
+
+    def is_owned(m):
+        return bool(owned and m.target_appliance and _mission_matches_user(m, owned))
+
+    actions = [d for d in dms if d.status == "AVAILABLE" and d.mission.mission_type == "ACTION"]
+    # Prefer something the player has at home, then any appliance mission, then a general one.
+    next_dm = min(
+        actions,
+        key=lambda d: (not is_owned(d.mission), not d.mission.target_appliance),
+        default=None,
+    )
     if not next_dm:
         next_dm = next((d for d in dms if d.status == "AVAILABLE"), None)
 
@@ -519,6 +548,7 @@ def api_home(user: User = Depends(get_current_user), db: Session = Depends(get_d
         recommendation = {
             "daily_mission_id": next_dm.id,
             "title": next_dm.mission.title,
+            "target_appliance": next_dm.mission.target_appliance if is_owned(next_dm.mission) else None,
             "mission_type": next_dm.mission.mission_type,
             "xp_reward": next_dm.mission.xp_reward,
             "message": (
@@ -1650,7 +1680,7 @@ def api_health(db: Session = Depends(get_db)):
     except Exception as exc:
         logger.error("Health check DB failure: %s", exc)
         return JSONResponse({"status": "error", "detail": "database unavailable"}, status_code=503)
-    return {"status": "ok"}
+    return {"status": "ok", "database": "postgres" if IS_POSTGRES else "sqlite"}
 
 
 @app.get("/")
