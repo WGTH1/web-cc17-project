@@ -7,6 +7,7 @@ for (const [src, dest] of [
     "@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz",
     "eng.traineddata.gz",
   ],
+  ["@tesseract.js-data/tha/4.0.0_best_int/tha.traineddata.gz","tha.traineddata.gz"],
   ["tesseract.js-core/LICENSE", "LICENSE-core.txt"],
   ["tesseract.js/LICENSE.md", "LICENSE-worker.txt"],
 ])

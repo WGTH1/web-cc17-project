@@ -71,7 +71,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setLastScanVision(null);
       setOnboardingDismissed(false);
       setSessionVersion((v) => v + 1);
-      toast("เซสชันเดิมหมดอายุหรือถูกรีเซ็ต ระบบสร้างเซสชันใหม่ให้แล้ว", "gold");
+      toast("ไม่พบข้อมูลเดิมในเบราว์เซอร์นี้ เริ่มโปรไฟล์ใหม่ให้แล้ว", "gold");
     });
   }, [toast]);
 
@@ -92,7 +92,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setOnboardingDismissed(Boolean(u.profile.onboarding_completed));
       setReady(true);
     } catch (err) {
-      setBootError((err as Error).message || "ไม่สามารถเชื่อมต่อ FastAPI Backend ได้ (พอร์ต 8000)");
+      setBootError((err as Error).message || "ติดต่อเซิร์ฟเวอร์ไม่ได้");
       setReady(true);
     }
   }, []);
@@ -148,16 +148,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     <AppContext.Provider value={value}>
       {children}
       {/* Toast Stack */}
-      <div className="fixed top-[68px] left-1/2 -translate-x-1/2 z-[120] w-[calc(100%-28px)] max-w-[420px] flex flex-col gap-2 pointer-events-none">
+      <div role="status" className="fixed bottom-[calc(84px+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-[120] w-[calc(100%-28px)] max-w-[420px] flex flex-col gap-2 pointer-events-none">
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={`px-4 py-2.5 rounded-2xl text-sm font-bold text-center shadow-xl animate-pop ${
+            className={`px-4 py-2.5 rounded-2xl text-sm font-bold text-center animate-pop ${
               t.kind === "error"
-                ? "bg-[#dc4c4c] text-white border border-white/25"
+                ? "bg-bad-strong text-white border border-white/25"
                 : t.kind === "gold"
-                ? "bg-[#ffc83d] text-[#1c0b3d] border border-[#ffeb7a]"
-                : "bg-[#2b125a]/95 text-[#f8f1ff] border border-[#a78bfa]/60 backdrop-blur-md"
+                ? "bg-gold text-on-gold border border-gold"
+                : "bg-raised text-snow border border-line"
             }`}
           >
             {t.message}

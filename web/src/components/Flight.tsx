@@ -47,7 +47,7 @@ function constrain(x: number, y: number) {
     dy = Math.max(0, Math.min(76, y));
   return { x: dx, y: dy };
 }
-export function Flight({ outfit }: { outfit?: string }) {
+export function Flight({ outfit = "classic" }: { outfit?: string }) {
   const [open, toggle] = useState(false);
   const [index, go] = useState(0);
   const [aim, setAim] = useState(rest);
@@ -114,9 +114,9 @@ export function Flight({ outfit }: { outfit?: string }) {
     frame.current = requestAnimationFrame(tick);
   }
   function point(e: React.PointerEvent<SVGSVGElement>) {
-    const q = new DOMPoint(e.clientX, e.clientY).matrixTransform(
-      e.currentTarget.getScreenCTM()!.inverse(),
-    );
+    const ctm = e.currentTarget.getScreenCTM();
+    if (!ctm) return { x: pos.x, y: pos.y };
+    const q = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse());
     return { x: q.x, y: q.y };
   }
   function pull(e: React.PointerEvent<SVGSVGElement>) {
@@ -127,15 +127,13 @@ export function Flight({ outfit }: { outfit?: string }) {
   if (!open)
     return (
       <button className="game-invite" onClick={() => toggle(true)}>
-        <span className="game-pad">
-          <Gamepad2 size={26} />
-        </span>
+        <Gamepad2 size={26} className="shrink-0" />
         <span>
           <b>คูเอสพิชิตสวิตช์</b>
           <small>ลาก เล็ง แล้วปล่อย · 3 ด่านประหยัดไฟ</small>
         </span>
         <span className="play-now">
-          เล่นเลย <ChevronRight size={16} />
+          เล่น <ChevronRight size={16} />
         </span>
       </button>
     );
@@ -145,7 +143,7 @@ export function Flight({ outfit }: { outfit?: string }) {
         <b>
           ด่าน {index + 1}/3 · {goal.name} {goal.w} W
         </b>
-        <span className="flex items-center gap-1 text-yellow-300">
+        <span className="flex items-center gap-1 text-gold">
           <Star fill="currentColor" size={17} />
           {score}/9
         </span>

@@ -1,8 +1,9 @@
 "use client";
+import { EcoScore, useScores } from "./EcoScore";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Leaf, Zap, SlidersHorizontal, ArrowRight, Check } from "lucide-react";
-import { Catalog, Device, Room, monthly, money as n, update } from "@/lib/room";
+import { Catalog, Device, Room, monthly, money as n, readRoom, update } from "@/lib/room";
 import { makeIdempotencyKey } from "@/lib/api";
 import { useApp } from "./AppContext";
 
@@ -16,6 +17,7 @@ type Props = {
   room: Room;
   existing?: Device;
   onSaved: (room: Room) => void;
+  onSync?: (room: Room) => void;
   onPower?: (v: string) => void;
 };
 export function Simulator({
@@ -28,6 +30,7 @@ export function Simulator({
   room,
   existing,
   onSaved,
+  onSync,
   onPower,
 }: Props) {
   const { toast } = useApp();
@@ -58,6 +61,8 @@ export function Simulator({
             : "กรอกเอง",
       },
   );
+  type NumericKey = "power" | "qty" | "rate" | "use" | "warm" | "warmHours";
+  const [drafts, setDrafts] = useState<Partial<Record<NumericKey, string>>>({});
   const [cut, setCut] = useState(1);
   const [busy, setBusy] = useState(false);
   const [altIndex, chooseAlt] = useState(0);
@@ -88,8 +93,20 @@ export function Simulator({
     d.warmHours >= 0 &&
     (!timed || d.use + d.warmHours <= 24) &&
     (!d.warmHours || d.warm > 0);
+  const scores = useScores(valid ? [d] : [], room.version);
   function edit(patch: Partial<Device>) {
-    set({ ...d, ...patch });
+    set((prev) => ({ ...prev, ...patch }));
+    setDrafts((prev) => {
+      const next = { ...prev };
+      let changed = false;
+      for (const k of ["power", "qty", "rate", "use", "warm", "warmHours"] as const) {
+        if (patch[k] !== undefined && k in next) {
+          delete next[k];
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
     if (patch.power !== undefined)
       onPower?.(
         (patch.mode ?? d.mode) === "hours" && patch.power
@@ -97,24 +114,39 @@ export function Simulator({
           : "",
       );
   }
-  function field(
-    key: "power" | "qty" | "rate" | "use" | "warm" | "warmHours",
-    label: string,
-  ) {
+  function field(key: NumericKey, label: string) {
+    const displayValue =
+      drafts[key] !== undefined ? drafts[key]! : d[key] === 0 ? "" : String(d[key]);
     return (
       <label>
         {label}
         <input
           type="number"
-          inputMode="decimal"
+          inputMode={key === "qty" ? "numeric" : "decimal"}
           min="0"
           step={key === "qty" ? 1 : "any"}
-          value={d[key] || ""}
+          value={displayValue}
           placeholder="0"
-          onChange={(e) =>
-            edit({
-              [key]: Number(e.target.value),
+          onChange={(e) => {
+            const raw = e.target.value;
+            setDrafts((prev) => ({ ...prev, [key]: raw }));
+            const num = raw.trim() === "" ? 0 : Number(raw);
+            if (!Number.isFinite(num)) return;
+            set((prev) => ({
+              ...prev,
+              [key]: num,
               ...(key === "power" ? { source: "กรอกเอง" } : {}),
+            }));
+            if (key === "power") {
+              onPower?.(d.mode === "hours" && num ? String(num) : "");
+            }
+          }}
+          onBlur={() =>
+            setDrafts((prev) => {
+              if (!(key in prev)) return prev;
+              const next = { ...prev };
+              delete next[key];
+              return next;
             })
           }
         />
@@ -133,7 +165,21 @@ export function Simulator({
       if (plan)
         router.push("/room?id=" + encodeURIComponent(d.id) + "&cut=" + realCut);
     } catch (e) {
-      toast((e as Error).message, "error");
+      const err = e as Error & { status?: number };
+      if (err.status === 409) {
+        try {
+          const fresh = await readRoom();
+          (onSync ?? onSaved)(fresh);
+          toast(
+            "ข้อมูลห้องถูกอัปเดตจากหน้าต่างอื่นแล้ว ซิงก์ข้อมูลล่าสุดให้แล้ว กดบันทึกอีกครั้งได้เลย",
+            "default",
+          );
+          return;
+        } catch {
+          // Fall through to showing the original conflict error
+        }
+      }
+      toast(err.message, "error");
     } finally {
       setBusy(false);
     }
@@ -188,6 +234,7 @@ export function Simulator({
                 edit({
                   power: (yearly ? o.annual : o.watt) || 0,
                   source: "ประมาณจาก CSV 3 · " + o.label,
+                  peer: o.label,
                 });
             }}
           >
@@ -255,6 +302,28 @@ export function Simulator({
               ฿{n(bill / 30)}/วัน · ฿{n(bill * 12)}/ปี
             </p>
           </div>
+          {!d.source.startsWith("ประมาณจาก CSV") &&
+            !(!options.length || d.mode === "cycle") && (
+              <label>
+                ขนาดที่ใช้เทียบ (จำเป็นสำหรับ Eco Score)
+                <select
+                  value={d.peer ?? ""}
+                  onChange={(e) => edit({ peer: e.target.value })}
+                >
+                  <option value="">ยังไม่เลือก</option>
+                  {options.map((o, i) => (
+                    <option
+                      key={i}
+                      value={o.label}
+                      disabled={yearly && !o.annual}
+                    >
+                      {o.label} · {yearly ? o.annual + " kWh/ปี" : o.watt + " W"}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          <EcoScore scores={scores} id={d.id} />
           <div className="saving">
             <h3>
               <SlidersHorizontal size={19} />
@@ -267,8 +336,9 @@ export function Simulator({
                 <b>
                   {yearly
                     ? n(realCut) + "%"
-                    : n(d.use) +
-                      " → " +
+                    : "จาก " +
+                      n(d.use) +
+                      " เหลือ " +
                       n(d.use - realCut) +
                       (timed ? " ชม./วัน" : " รอบ/เดือน")}
                 </b>
@@ -288,7 +358,7 @@ export function Simulator({
                   }
                 />
                 <p>
-                  ฿{n(bill)} → ฿{n(bill - saved * d.rate)} ต่อเดือน
+                  ค่าไฟเหลือ ฿{n(bill - saved * d.rate)} จาก ฿{n(bill)} ต่อเดือน
                 </p>
                 <strong>ประหยัด ฿{n(saved * d.rate)}/เดือน</strong>
                 <p>
@@ -349,7 +419,7 @@ export function Simulator({
           >
             {altList.map((a, i) => (
               <option key={i} value={i}>
-                {a.option} → {a.model} ({a.qty} เครื่อง)
+                {a.option} เป็น {a.model} ({a.qty} เครื่อง)
               </option>
             ))}
           </select>
@@ -359,7 +429,7 @@ export function Simulator({
           </p>
           <b>{alt.model}</b>
           <p>
-            {n(alt.now)} → {n(alt.now - alt.saving)} kWh/ปี
+            จาก {n(alt.now)} เหลือ {n(alt.now - alt.saving)} kWh/ปี
           </p>
           <p>
             ลดได้ ฿{n(alt.saving * d.rate)}/ปี · {n(alt.saving * data.factor)}{" "}
@@ -384,7 +454,7 @@ export function Simulator({
         target="_blank"
         rel="noreferrer"
       >
-        ตรวจสอบฉลากกับ กฟผ. ↗
+        ตรวจสอบฉลากกับ กฟผ.
       </a>
     </div>
   );

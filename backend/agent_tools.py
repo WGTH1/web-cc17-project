@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import json
+import math
+import threading
+from collections import Counter
 import re
 from typing import Any, Optional
 
@@ -27,12 +30,7 @@ from backend.models import (
 )
 
 
-def _tokenize_thai_simple(query: str) -> list[str]:
-    q = (query or "").strip()
-    if not q:
-        return []
-    # Keep Thai keywords and alphanumeric tokens
-    known_terms = [
+KNOWLEDGE_TERMS = [
         "เครื่องปรับอากาศ",
         "แอร์",
         "หลอด LED",
@@ -62,7 +60,15 @@ def _tokenize_thai_simple(query: str) -> list[str]:
         "Inverter",
         "BTU",
     ]
-    found = [t for t in known_terms if t.lower() in q.lower()]
+
+KNOWLEDGE_TERMS += ["พลังงานลม","แสงอาทิตย์","หลอดตะเกียบ","พลังงานน้ำ","ก๊าซเรือนกระจก",
+                    "ชีวมวล","โซลาร์เซลล์","แบตเตอรี่","พลังงานหมุนเวียน","ลดค่าไฟ","เตารีด",
+                    "ประหยัดพลังงาน","เครื่องฟอกอากาศ","กาต้มน้ำ","ไฟฟ้าพลังน้ำ","หม้อแปลง"]
+
+
+def _tokenize_thai_simple(query: str) -> list[str]:
+    q = (query or "").strip()
+    found = [t for t in KNOWLEDGE_TERMS if t.lower() in q.lower()]
     # Map common Thai slang to DB words
     if "แอร์" in found and "เครื่องปรับอากาศ" not in found:
         found.append("เครื่องปรับอากาศ")
@@ -74,47 +80,145 @@ def _tokenize_thai_simple(query: str) -> list[str]:
     return list(dict.fromkeys(found))
 
 
+_BASE_VOCAB = frozenset(t.casefold() for t in KNOWLEDGE_TERMS)
+_knowledge_cache_lock = threading.Lock()
+_knowledge_cache: dict[str, Any] = {"key": None, "entry": None}
+
+
+def _get_knowledge_index(db: Session) -> dict[str, Any]:
+    bind = db.get_bind()
+    db_url = str(bind.url) if bind is not None else ""
+    count, max_id = db.query(func.count(EgatKnowledge.id), func.max(EgatKnowledge.id)).one()
+    cache_key = (db_url, int(count or 0), int(max_id or 0))
+    with _knowledge_cache_lock:
+        if _knowledge_cache["key"] == cache_key and _knowledge_cache["entry"] is not None:
+            return _knowledge_cache["entry"]
+
+    rows = db.query(EgatKnowledge).all()
+    base_freq: Counter[str] = Counter()
+    docs: list[tuple[str, str, str, str, Optional[str], Optional[str], Optional[str], dict[str, int]]] = []
+    postings: dict[str, list[int]] = {}
+    for idx, row in enumerate(rows):
+        title_raw = row.title or ""
+        text_raw = row.text or ""
+        title_cf = title_raw.casefold()
+        text_cf = text_raw.casefold()
+        base_counts = {
+            t: 4 * title_cf.count(t) + text_cf.count(t)
+            for t in _BASE_VOCAB
+            if t in title_cf or t in text_cf
+        }
+        base_freq.update(base_counts.keys())
+        for t in base_counts:
+            postings.setdefault(t, []).append(idx)
+        docs.append((title_raw, text_raw, title_cf, text_cf, row.url, row.topic, row.source_file, base_counts))
+
+    total_docs = len(rows)
+    base_idf = {t: 1 + math.log((total_docs + 1) / (1 + base_freq[t])) for t in _BASE_VOCAB}
+    base_doc_norms = [
+        math.sqrt(sum(((1 + math.log(n)) * base_idf[t]) ** 2 for t, n in d[7].items()))
+        for d in docs
+    ]
+    entry = {
+        "total_docs": total_docs,
+        "docs": docs,
+        "base_freq": base_freq,
+        "base_idf": base_idf,
+        "base_doc_norms": base_doc_norms,
+        "postings": postings,
+    }
+    with _knowledge_cache_lock:
+        _knowledge_cache["key"] = cache_key
+        _knowledge_cache["entry"] = entry
+    return entry
+
+
 def search_egat_knowledge(db: Session, query: str, limit: int = 4) -> dict:
     """Tool 1: Retrieve grounded EGAT articles from CSV 1 & CSV 4."""
     terms = _tokenize_thai_simple(query)
     if not terms:
         return {"query": query, "results": [], "note": "กรุณาระบุคำค้นหาเพิ่มเติม"}
 
-    rows = db.query(EgatKnowledge).all()
+    # TF-IDF cosine on energy vocabulary, with title matches weighted higher.
+    wanted = {t.casefold() for t in terms if len(t) >= 2}
+    if not wanted:
+        return {"query": query, "results": [], "count": 0}
+
+    index = _get_knowledge_index(db)
+    total_docs = index["total_docs"]
+    if total_docs == 0:
+        return {"query": query, "terms_matched": terms, "count": 0, "results": []}
+
+    docs = index["docs"]
+    extra = {t.casefold() for t in terms} - _BASE_VOCAB
     scored = []
-    for r in rows:
-        hay_title = (r.title or "").lower()
-        hay_text = (r.text or "").lower()
-        score = 0
-        for t in terms:
-            tl = t.lower()
-            if tl in hay_title:
-                score += 4
-            if tl in hay_text:
-                score += 2
-        if score > 0:
-            # Prefer energy-saving/label5 docs for practical tips
-            if "energy_saving" in (r.topic or "") or "label_no5" in (r.topic or ""):
-                score += 1
-            scored.append((score, r))
+
+    if not extra:
+        idf = index["base_idf"]
+        qnorm = math.sqrt(sum(idf[t] ** 2 for t in wanted))
+        cand_indices: set[int] = set()
+        for t in wanted:
+            cand_indices.update(index["postings"].get(t, ()))
+        for idx in cand_indices:
+            d = docs[idx]
+            norm = index["base_doc_norms"][idx]
+            if not norm or not qnorm:
+                continue
+            counts = d[7]
+            dot = sum((1 + math.log(counts[t])) * idf[t] * idf[t] for t in wanted if t in counts)
+            similarity = dot / (norm * qnorm)
+            if similarity >= 0.24:
+                scored.append((similarity, d))
+    else:
+        extra_freq: Counter[str] = Counter()
+        matched_docs = []
+        for d in docs:
+            title_cf, text_cf, base_counts = d[2], d[3], d[7]
+            extra_counts = {
+                t: 4 * title_cf.count(t) + text_cf.count(t)
+                for t in extra
+                if t in title_cf or t in text_cf
+            }
+            if extra_counts:
+                extra_freq.update(extra_counts.keys())
+            if wanted.intersection(base_counts) or wanted.intersection(extra_counts):
+                merged = {**base_counts, **extra_counts} if extra_counts else base_counts
+                matched_docs.append((d, merged))
+        idf = {
+            **index["base_idf"],
+            **{t: 1 + math.log((total_docs + 1) / (1 + extra_freq[t])) for t in extra},
+        }
+        qnorm = math.sqrt(sum(idf[t] ** 2 for t in wanted))
+        for d, counts in matched_docs:
+            v = {t: (1 + math.log(n)) * idf[t] for t, n in counts.items()}
+            norm = math.sqrt(sum(x * x for x in v.values()))
+            if not norm or not qnorm:
+                continue
+            similarity = sum(v.get(t, 0.0) * idf[t] for t in wanted) / (norm * qnorm)
+            if similarity >= 0.24:
+                scored.append((similarity, d))
 
     scored.sort(key=lambda x: x[0], reverse=True)
     results = []
     seen_urls = set()
-    for _score, r in scored:
-        if r.url in seen_urls and len(results) < limit:
+    for _score, d in scored:
+        title, text_raw, _tcf, _xcf, url, topic, source_file, _bc = d
+        if url in seen_urls and len(results) < limit:
             continue
-        seen_urls.add(r.url)
-        snippet = re.sub(r"\s+", " ", r.text or "").strip()
+        seen_urls.add(url)
+        snippet = re.sub(r"\s+", " ", text_raw).strip()
         if len(snippet) > 300:
-            snippet = snippet[:300] + "..."
+            folded = snippet.casefold()
+            start = max(0, min((folded.index(t) for t in wanted if t in folded), default=0) - 70)
+            snippet = ("…" if start else "") + snippet[start:start + 300] + ("…" if start + 300 < len(snippet) else "")
         results.append(
             {
-                "title": r.title,
+                "title": title,
                 "snippet": snippet,
-                "url": r.url,
-                "topic": r.topic,
-                "source_file": r.source_file,
+                "similarity": round(_score, 3),
+                "url": url,
+                "topic": topic,
+                "source_file": source_file,
             }
         )
         if len(results) >= limit:

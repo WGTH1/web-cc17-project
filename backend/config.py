@@ -39,7 +39,7 @@ SUPABASE_PUBLISHABLE_KEY = os.getenv("SUPABASE_PUBLISHABLE_KEY", "").strip()
 
 AI_PROVIDER = os.getenv("AI_PROVIDER", "auto").strip().lower()
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
 OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").strip().rstrip("/")
 OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini").strip()
@@ -48,6 +48,11 @@ MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "8"))
 MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
 
 SESSION_SECRET = os.getenv("SESSION_SECRET", "").strip() or secrets.token_hex(32)
+CORS_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", "*").split(",")
+    if origin.strip()
+] or ["*"]
 
 APP_TZ_NAME = os.getenv("APP_TIMEZONE", "Asia/Bangkok")
 try:
@@ -107,8 +112,13 @@ def today_bangkok_str() -> str:
     return now_bangkok().strftime("%Y-%m-%d")
 
 
-def active_ai_provider() -> str:
+def active_ai_provider(task: str = "chat") -> str:
     """Return resolved AI provider name: gemini | openai | local."""
+    if AI_PROVIDER == "split":
+        # Never forward images or chat to the other service when a key is absent.
+        if task == "vision":
+            return "gemini" if GEMINI_API_KEY else "local"
+        return "openai" if OPENAI_API_KEY else "local"
     if AI_PROVIDER == "local":
         return "local"
     if AI_PROVIDER == "gemini":

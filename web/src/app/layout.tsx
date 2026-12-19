@@ -4,12 +4,12 @@ import { AppShell } from "@/components/AppShell";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "EcoQuest — Play Today, Save Tomorrow",
+  title: "EcoQuest รู้ค่าไฟจากรูปถ่าย",
   description: "เกมภารกิจประหยัดพลังงานและลดคาร์บอน Click Camp 17 (โจทย์ กฟผ.)",
 };
 
 export const viewport: Viewport = {
-  themeColor: "#5b2bb5",
+  themeColor: "#03252e",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",

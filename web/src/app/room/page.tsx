@@ -1,14 +1,12 @@
 "use client";
+import { EcoScore, useScores } from "@/components/EcoScore";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
   ScanLine,
   Pencil,
   Trash2,
-  Users,
-  Orbit,
-  Sparkles,
-  Trophy,
+  Plus,
 } from "lucide-react";
 import {
   Catalog,
@@ -25,10 +23,17 @@ import {
 import { Simulator } from "@/components/Simulator";
 import { useApp } from "@/components/AppContext";
 
+const OUTFIT_NAMES: Record<string, string> = {
+  classic: "ดั้งเดิม",
+  mint: "มิ้นต์",
+  sun: "สุริยะ",
+  galaxy: "กาแล็กซี",
+};
+
 function Steps({ plan: p }: { plan: Plan }) {
   return (
     <>
-      <strong className="text-2xl text-[#b6ff8d]">
+      <strong className="text-2xl text-lime">
         ลดได้ราว ฿{n(p.saving)}/เดือน
       </strong>
       {p.saving + 0.005 < p.target && (
@@ -57,7 +62,7 @@ function Steps({ plan: p }: { plan: Plan }) {
           {p.docs.map((d, i) => (
             <p key={i}>
               <a href={d.url} target="_blank" rel="noreferrer">
-                {d.title} ↗
+                {d.title}
               </a>
             </p>
           ))}
@@ -72,6 +77,7 @@ export default function MyRoom() {
   const [r, setRoom] = useState<Room>();
   const [data, setData] = useState<Catalog>();
   const [editing, edit] = useState("");
+  const [adding, add] = useState("");
   const [target, setTarget] = useState("300");
   const [preview, show] = useState<Plan>();
   const [specific, select] = useState<{ id: string; reduction: number }>();
@@ -98,18 +104,27 @@ export default function MyRoom() {
         if (goal > 0 && (!room.plan || room.plan.days.length === 7)) {
           select(custom);
           setTarget(String(goal));
-          const p = await update<Plan>(room.version, "preview", {
-            target: goal,
-            ...custom,
-          });
-          if (live) show(p);
+          try {
+            const p = await update<Plan>(room.version, "preview", {
+              target: goal,
+              ...custom,
+            });
+            if (live) show(p);
+          } catch (previewErr) {
+            if (live) {
+              select(undefined);
+              toast((previewErr as Error).message, "error");
+            }
+          }
         }
       })
-      .catch((e) => error(e.message));
+      .catch((e) => {
+        if (live) error((e as Error).message);
+      });
     return () => {
       live = false;
     };
-  }, [sessionVersion]);
+  }, [sessionVersion, toast]);
   async function act(action: string, body: Record<string, unknown> = {}) {
     if (!r || busy) return;
     setBusy(true);
@@ -128,13 +143,43 @@ export default function MyRoom() {
       edit("");
       if (action === "start") window.history.replaceState(null, "", "/room");
     } catch (e) {
-      error((e as Error).message);
-      toast((e as Error).message, "error");
+      const apiErr = e as Error & { status?: number };
+      if (apiErr.status === 409) {
+        try {
+          const fresh = await readRoom();
+          setRoom(fresh);
+          setTotalXp(fresh.xp);
+          show(undefined);
+          select(undefined);
+          toast(
+            "ข้อมูลห้องถูกอัปเดตจากหน้าต่างอื่นแล้ว ซิงก์ข้อมูลล่าสุดให้แล้ว ลองทำรายการอีกครั้ง",
+            "default",
+          );
+          return;
+        } catch {
+          // Fall through to error display
+        }
+      }
+      error(apiErr.message);
+      toast(apiErr.message, "error");
     } finally {
       setBusy(false);
     }
   }
-  if (!r || !data) return <p>{err || "กำลังเปิดห้องของคุณ…"}</p>;
+  const scores = useScores(r?.items ?? [], r?.version ?? 0);
+  if (!r || !data)
+    return err ? (
+      <div role="alert" className="surface rounded-2xl p-6 flex flex-col items-center gap-3">
+        <p>{err}</p>
+        <button className="btn-gold" onClick={() => location.reload()}>
+          ลองใหม่
+        </button>
+      </div>
+    ) : (
+      <p role="status" className="py-20 text-center text-mist">
+        กำลังเปิดห้องของคุณ…
+      </p>
+    );
   const sum = total(r.items);
   const active = r.plan && r.plan.days.length < 7 ? r.plan : null;
   const sorted = [...r.items].sort((a, b) => cost(b) - cost(a));
@@ -143,12 +188,18 @@ export default function MyRoom() {
     <div className="eq">
       <div className="room-head">
         <div>
-          <p>ห้องของฉัน · {r.items.reduce((a, x) => a + x.qty, 0)} เครื่อง</p>
-          <strong>฿{n(sum)}</strong> / เดือน
-          <p>
-            ประมาณ {n(r.items.reduce((a, x) => a + monthly(x), 0))} kWh
-            จากรายการที่เพิ่มเอง
-          </p>
+          <h1 className="text-xl font-bold">ห้องของฉัน</h1>
+          {r.items.length > 0 ? (
+            <>
+              <strong className="tnum">฿{n(sum)}</strong> / เดือน
+              <p>
+                {r.items.reduce((a, x) => a + x.qty, 0)} เครื่อง ใช้ไฟประมาณ{" "}
+                {n(r.items.reduce((a, x) => a + monthly(x), 0))} kWh
+              </p>
+            </>
+          ) : (
+            <p>ยังไม่มีเครื่องใช้ เพิ่มเครื่องแรกแล้วค่าไฟรวมจะขึ้นที่นี่</p>
+          )}
         </div>
         <Link className="primary" href="/scan">
           <ScanLine /> เพิ่มเครื่องใช้
@@ -156,13 +207,45 @@ export default function MyRoom() {
       </div>
       <div className="grid gap-4 lg:grid-cols-2 items-start">
         <section className="panel eq">
-          <h2>
-            <Orbit /> เครื่องไหนใช้เงินมากที่สุด?
-          </h2>
-          {!sorted.length && (
+          <h2>เครื่องไหนใช้เงินมากที่สุด</h2>
+          {!sorted.length && !r.todo.length && (
             <p>
               เริ่มจากพัดลมสักเครื่อง ถ่ายป้ายกำลังไฟหรือกรอกข้อมูลเอง แล้วกลับมาดูสัดส่วนค่าไฟที่นี่
             </p>
+          )}
+          {r.todo.length > 0 && (
+            <div>
+              <p>ของในโปรไฟล์ที่ยังไม่ได้คิดค่าไฟ</p>
+              <div className="flex flex-wrap gap-2 mt-2">
+                {r.todo.map((kind) => (
+                  <button
+                    key={kind}
+                    className="choice"
+                    aria-pressed={adding === kind}
+                    onClick={() => add(adding === kind ? "" : kind)}
+                  >
+                    <Plus size={16} /> {kind}
+                  </button>
+                ))}
+              </div>
+              {adding && r.todo.includes(adding) && (
+                <div className="mt-3">
+                  <Simulator
+                    key={adding}
+                    room={r}
+                    data={data}
+                    kind={adding}
+                    onSync={setRoom}
+                    onSaved={(next) => {
+                      setRoom(next);
+                      add("");
+                      show(undefined);
+                      select(undefined);
+                    }}
+                  />
+                </div>
+              )}
+            </div>
           )}
           {sorted.map((d) => (
             <div key={d.id} className="step">
@@ -173,12 +256,13 @@ export default function MyRoom() {
                 <b>฿{n(cost(d))}</b>
               </div>
               <div className="meter">
-                <i style={{ width: (cost(d) / sum) * 100 + "%" }} />
+                <i style={{ width: (sum > 0 ? Math.min(100, (cost(d) / sum) * 100) : 0) + "%" }} />
               </div>
               <small>
-                {n((cost(d) / sum) * 100)}% · {n(monthly(d))} kWh · {d.rate}{" "}
-                บาท/หน่วย · {d.source}
+                {sum > 0 ? Math.round((cost(d) / sum) * 100) : 0}% ของทั้งห้อง {n(monthly(d))} kWh คิดที่ {d.rate}{" "}
+                บาท/หน่วย ({d.source})
               </small>
+              {editing !== d.id && <EcoScore scores={scores} id={d.id} />}
               <div className="flex gap-4 mt-2">
                 <button onClick={() => edit(editing === d.id ? "" : d.id)}>
                   <Pencil size={15} />
@@ -201,6 +285,7 @@ export default function MyRoom() {
                   room={r}
                   data={data}
                   kind={d.kind}
+                  onSync={setRoom}
                   onSaved={(next) => {
                     setRoom(next);
                     edit("");
@@ -211,22 +296,19 @@ export default function MyRoom() {
               )}
             </div>
           ))}
-          <Link href="/ecodex">ดูสมุดสะสม EcoDex ↗</Link>
+          <Link href="/ecodex">ดูสมุดสะสม EcoDex</Link>
         </section>
         <section className="panel eq">
-          <h2>
-            <Sparkles /> แผนส่วนตัวของคูเอส
-          </h2>
+          <h2>แผนลดค่าไฟ 7 วัน</h2>
           {active ? (
             <>
-              <b>ภารกิจ 7 วัน · ทำแล้ว {active.days.length}/7 วัน</b>
+              <b>ทำแล้ว {active.days.length} จาก 7 วัน</b>
               <div className="meter">
                 <i style={{ width: (active.days.length / 7) * 100 + "%" }} />
               </div>
               <Steps plan={active} />
               <small>
-                แผนยึดข้อมูลวันที่เริ่ม บันทึกเมื่อทำครบทุกข้อแล้วเท่านั้น ผลจะอยู่ในกลุ่มประมาณการ
-                อย่านับซ้ำกับภารกิจอื่น
+                แผนใช้ข้อมูลห้องในวันที่เริ่ม กดบันทึกเมื่อทำครบทุกข้อ ผลที่ได้เป็นค่าประมาณ
               </small>
               <button
                 className="primary"
@@ -257,7 +339,7 @@ export default function MyRoom() {
                     setTarget("300");
                   }}
                 >
-                  แผนจากตัวจำลอง · เปลี่ยนเป็นทั้งห้อง
+                  แผนนี้มาจากเครื่องเดียว เปลี่ยนเป็นดูทั้งห้อง
                 </button>
               ) : (
                 <>
@@ -283,7 +365,7 @@ export default function MyRoom() {
                     disabled={busy || !r.items.length || !(+target > 0)}
                     onClick={() => act("preview")}
                   >
-                    วิเคราะห์ทั้งห้อง
+                    หาวิธีลดให้ถึงเป้า
                   </button>
                 </>
               )}
@@ -305,22 +387,27 @@ export default function MyRoom() {
           )}
           <small>รับโบนัส 100 XP เมื่อทำติดต่อกัน 7 วัน</small>
           {err && <p role="alert">{err}</p>}
-          <button onClick={openCoach}>ถาม AI Coach เพิ่มเติม ↗</button>
+          <button className="underline underline-offset-4 self-start" onClick={openCoach}>
+            ถามคูเอสเพิ่มเติม
+          </button>
         </section>
         <section className="panel eq">
-          <h2>
-            <Users /> ทีมประหยัดไฟ
-          </h2>
+          <h2>ทีมประหยัดไฟ</h2>
           <small>สมาชิกที่มีรหัสจะเห็นชื่อ XP และจำนวนวันที่ทำแผนปัจจุบัน</small>
           {r.code ? (
             <>
-              <b>รหัสชวนเพื่อน · {r.code}</b>
+              <b>รหัสชวนเพื่อน {r.code}</b>
               <p>
                 เป้าหมายทีม {days}/{r.members.length * 7} วันรวม
               </p>
               <div className="meter">
                 <i
-                  style={{ width: (days / (7 * r.members.length)) * 100 + "%" }}
+                  style={{
+                    width:
+                      (r.members.length > 0
+                        ? Math.min(100, (days / (7 * r.members.length)) * 100)
+                        : 0) + "%",
+                  }}
                 />
               </div>
               {r.members.map((m, i) => (
@@ -354,6 +441,7 @@ export default function MyRoom() {
                 />
               </label>
               <button
+                className="secondary"
                 disabled={busy || !code}
                 onClick={() => act("join", { code })}
               >
@@ -363,11 +451,10 @@ export default function MyRoom() {
           )}
         </section>
         <section className="panel eq">
-          <h2>
-            <Trophy /> สีชุดคูเอส · Lv. {r.level}
-          </h2>
+          <h2>ชุดของคูเอส</h2>
+          <p>ตอนนี้คุณอยู่เลเวล {r.level}</p>
           <div className="grid grid-cols-2 gap-2">
-            {Object.entries(r.outfits).map(([key, l], i) => (
+            {Object.entries(r.outfits).map(([key, l]) => (
               <button
                 key={key}
                 aria-pressed={r.outfit === key}
@@ -381,7 +468,8 @@ export default function MyRoom() {
                   alt=""
                   src="/assets/space-bird-jetpack.png"
                 />
-                {["ดั้งเดิม", "มิ้นต์", "สุริยะ", "กาแล็กซี"][i]} · Lv.{l}
+                {OUTFIT_NAMES[key] ?? key}
+                <small>{l > r.level ? "ปลดล็อกที่เลเวล " + l : "ใช้ได้แล้ว"}</small>
               </button>
             ))}
           </div>

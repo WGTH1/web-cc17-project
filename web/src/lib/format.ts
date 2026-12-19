@@ -16,18 +16,18 @@ export function shortSourceLabel(sf?: string | null): string {
 }
 
 export function evidenceBadgeClass(ev?: string | null): string {
-  if (ev === "BILL_RECORDED" || ev === "PHOTO_SUPPORTED") return "bg-[#ddf5e6] text-[#08783e]";
-  if (ev === "SELF_REPORTED") return "bg-[#fff3e0] text-[#b45309]";
-  if (ev === "DISCOVERED") return "bg-[#e6f8ff] text-[#05668d]";
-  return "bg-[#eff3f0] text-[#4d6b5b]";
+  if (ev === "BILL_RECORDED" || ev === "PHOTO_SUPPORTED") return "bg-paper-2 text-brand";
+  if (ev === "SELF_REPORTED") return "bg-warn text-warn-ink";
+  if (ev === "DISCOVERED") return "bg-paper-2 text-brand";
+  return "bg-paper-2 text-ink-soft";
 }
 
 export function evidenceLabel(ev?: string | null): string {
   const map: Record<string, string> = {
-    DISCOVERED: "Discovered",
-    SELF_REPORTED: "Self Reported",
-    PHOTO_SUPPORTED: "Photo Supported",
-    BILL_RECORDED: "Bill Recorded",
+    DISCOVERED: "ค้นพบจากสแกน",
+    SELF_REPORTED: "บอกเอง",
+    PHOTO_SUPPORTED: "มีภาพประกอบ",
+    BILL_RECORDED: "อ่านจากบิล",
   };
   return (ev && map[ev]) || ev || "-";
 }

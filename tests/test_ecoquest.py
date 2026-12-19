@@ -21,6 +21,20 @@ if TEST_DB.exists():
 os.environ["DATABASE_URL"] = f"sqlite:///{TEST_DB.as_posix()}"
 os.environ["AI_PROVIDER"] = "local"
 
+
+def test_split_provider_routing(monkeypatch):
+    from backend import config
+    monkeypatch.setattr(config, "AI_PROVIDER", "split")
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "test-only")
+    monkeypatch.setattr(config, "OPENAI_API_KEY", "test-only")
+    assert config.active_ai_provider("vision") == "gemini"
+    assert config.active_ai_provider() == "openai"
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "")
+    assert config.active_ai_provider("vision") == "local"
+    assert config.active_ai_provider() == "openai"
+    monkeypatch.setattr(config, "OPENAI_API_KEY", "")
+    assert config.active_ai_provider() == "local"
+
 from backend.calculator import (  # noqa: E402
     calculate_bill_comparison,
     calculate_recycling_co2,
@@ -331,7 +345,22 @@ def test_unknown_model_reported_honestly(client):
     assert conf_real.json()["verification_status"] == "exact_model"
 
 
-def test_monthly_energy_challenge_and_self_reported_guard(client):
+def _server_reads(monkeypatch, **reading):
+    """Pretend that the server's own vision model read these numbers from the photo."""
+    import backend.main as api
+    async def read(image_bytes, mime_type="image/jpeg"):
+        return dict(provider="gemini_ocr", **reading)
+    monkeypatch.setattr(api, "analyze_bill_ocr", read)
+
+
+def _bill_photo(client, headers, color, **data):
+    r = client.post("/api/energy/ocr", headers=headers, data=data,
+                    files={"file": ("bill.jpg", _make_test_image_bytes(color), "image/jpeg")})
+    assert r.status_code == 200
+    return r.json()["image_sha256"]
+
+
+def test_monthly_energy_challenge_and_self_reported_guard(client, monkeypatch):
     headers, _ = _create_user(client, "BillUser", appliances=["หลอดไฟ", "พัดลม"])
     # Month 1 (manual): 300 kWh / 30d
     r1 = client.post(
@@ -356,7 +385,9 @@ def test_monthly_energy_challenge_and_self_reported_guard(client):
     assert rec2["saved_baht_vs_prev"] == 250.0
     assert rec2["reward_xp_awarded"] == 0
 
-    # Month 3 (bill_upload with image hash): 210 kWh / 30d -> 16% drop from 250 -> gets +300 XP highest tier ONLY!
+    _server_reads(monkeypatch, kwh_used="210")
+    photo = _bill_photo(client, headers, (200, 10, 10))
+    # Month 3 (bill_upload, numbers read by the server): 210 kWh / 30d -> 16% drop from 250 -> gets +300 XP highest tier ONLY!
     r3 = client.post(
         "/api/energy/records",
         headers=headers,
@@ -366,7 +397,7 @@ def test_monthly_energy_challenge_and_self_reported_guard(client):
             "kwh_used": 210,
             "days_in_period": 30,
             "confirmed_by_user": True,
-            "image_sha256": "abc123verifiedhash",
+            "image_sha256": photo,
         },
     )
     assert r3.status_code == 200
@@ -516,7 +547,7 @@ def test_session_empty_body_and_bearer_fallback(client):
     assert prof.status_code == 200
 
 
-def test_short_model_no_false_exact_and_bill_photo_reuse_blocked(client):
+def test_short_model_no_false_exact_and_bill_photo_reuse_blocked(client, monkeypatch):
     headers, _ = _create_user(client, "EdgeUser", appliances=["เครื่องปรับอากาศ", "หลอดไฟ"])
 
     # Invalid image bytes masquerading as image/jpeg must return 400
@@ -545,6 +576,8 @@ def test_short_model_no_false_exact_and_bill_photo_reuse_blocked(client):
     assert fl.status_code == 200
     assert fl.json()["product"]["category_th"] == "หลอดฟลูออเรสเซนต์"
 
+    _server_reads(monkeypatch, kwh_used=300)
+    photo = _bill_photo(client, headers, (10, 10, 200))
     # Reusing the same bill image_sha256 in a later month must NOT grant reward XP twice
     assert client.post(
         "/api/energy/records",
@@ -555,7 +588,7 @@ def test_short_model_no_false_exact_and_bill_photo_reuse_blocked(client):
             "kwh_used": 300,
             "days_in_period": 30,
             "confirmed_by_user": True,
-            "image_sha256": "reused_bill_hash_001",
+            "image_sha256": photo,
         },
     ).status_code == 200
     reused = client.post(
@@ -567,7 +600,7 @@ def test_short_model_no_false_exact_and_bill_photo_reuse_blocked(client):
             "kwh_used": 240,
             "days_in_period": 30,
             "confirmed_by_user": True,
-            "image_sha256": "reused_bill_hash_001",
+            "image_sha256": photo,
         },
     )
     assert reused.status_code == 200
@@ -603,6 +636,8 @@ def test_room_and_agent(client):
     assert post(0, "save", device={**fan, "use":25}).status_code == 422
     saved = post(0, "save", device=fan).json()
     assert saved["items"][0]["power"] == 50
+    cost = client.post("/api/agent/chat", headers=h, json={"message":"พัดลมเปิด 8 ชั่วโมงเสียกี่บาท"}).json()
+    assert "60.00 บาท/เดือน" in cost["reply"]
     assert client.get("/api/room", headers=other).json()["items"] == []
     assert post(0,"remove",id="f").status_code == 409
     p = post(1,"preview",target=300).json()
@@ -641,3 +676,395 @@ def test_scan_with_recognized_category(client, monkeypatch):
     r=client.post("/api/scanner/confirm",headers=h,json={
         "appliance_type":"พัดลม","watt":50,"idempotency_key":"fan-verified-001"})
     assert r.json()["product"]["baht_per_year_ref"] is None
+
+
+def test_local_first_ocr(client, monkeypatch):
+    import json
+    import backend.main as api
+    h, _ = _create_user(client, "OCR")
+    calls = []
+    async def vision(*args, **kwargs):
+        calls.append("image")
+        return dict(appliance_type="พัดลม", watt=55, provider="gemini")
+    monkeypatch.setattr(api, "analyze_appliance_vision", vision)
+    monkeypatch.setattr(api, "analyze_bill_ocr", vision)
+    files = {"file": ("fan.png", (ROOT/"tests"/"fan-label.png").read_bytes(), "image/png")}
+    def scan(**hint):
+        return client.post("/api/scanner/analyze?mode=label", headers=h, files=files,
+                           data={"local_label": json.dumps(hint)}).json()
+    assert scan(kind="พัดลม", watt=50)["provider"] == "OCR"
+    bill = client.post("/api/energy/ocr", headers=h, files=files, data={"local_kwh":45})
+    assert bill.json()["ocr"]["kwh_used"] == 45
+    assert calls == []
+    assert scan(watt=50)["provider"] == "OCR + gemini"
+    assert calls == ["image"]
+
+
+def test_score_coverage(client):
+    from backend.local_analysis import score
+    from backend.room import Device
+    h, _ = _create_user(client, "Score")
+    fan = dict(id="f", kind="พัดลม", name="พัดลม", source="manual", mode="hours",
+               power=50, qty=1, use=8, rate=5, peer="16 นิ้ว")
+    result = client.post("/api/room/scores", headers=h, json=[fan]).json()["f"]
+    assert result["available"] == 70  # no mission history yet is unknown, not zero
+    assert result["entries"][3]["points"] is None
+    assert result["entries"][2]["points"] is None
+    ctx = dict(change=10, days=7, hours={"พัดลม":8})
+    refs = {"พัดลม":[dict(label="16 นิ้ว", watt=50)]}
+    assert score(Device(**fan), ctx, refs)["total"] == 100
+    assert score(Device(**{**fan,"power":100}), ctx, refs)["total"] == 80
+    # Habits alone say nothing about the device
+    assert score(Device(**{**fan,"peer":""}), ctx, refs)["total"] is None
+    cold = Device(**{**fan,"kind":"ตู้เย็น","mode":"annual"})
+    assert score(cold, ctx, refs)["total"] is None
+
+
+def test_local_chat_before_gemini(client, monkeypatch):
+    import httpx
+    import backend.ai_service as ai
+    h, _ = _create_user(client, "LocalChat")
+    calls = []
+    async def remote(*args, **kwargs):
+        calls.append("chat")
+        return httpx.Response(200, request=httpx.Request("POST","https://example.org"),
+                              json={"candidates":[{"content":{"parts":[{"text":"fallback answer"}]}}]})
+    monkeypatch.setattr(ai, "active_ai_provider", lambda *args:"gemini")
+    monkeypatch.setattr(httpx.AsyncClient, "post", remote)
+    def ask(message):
+        return client.post("/api/agent/chat", headers=h, json={"message":message}).json()
+    assert ask("พัดลม 50 W เปิด 8 ชั่วโมงเสียกี่บาท")["provider"].startswith("local")
+    assert ask("ฉลากเบอร์ 5 คืออะไร")["citations"]
+    assert ask("Eco Score")["provider"] == "local"
+    assert calls == []
+    assert ask("เทคโนโลยีเซลล์เพอรอฟสไกต์ชนิดใหม่XYZ")["provider"].startswith("gemini")
+    assert calls == ["chat"]
+
+
+def _save_bill(client, headers, period, kwh, **kw):
+    return client.post("/api/energy/records", headers=headers, json={
+        "period_label": period, "input_method": "bill_upload", "kwh_used": kwh, "days_in_period": 30, **kw})
+
+
+def test_bill_reward_needs_numbers_read_by_the_server(client, monkeypatch):
+    h, _ = _create_user(client, "BillProof")
+    assert _save_bill(client, h, "2026-08", 300).status_code == 200
+    # Invented hash, then a real photo whose number came from the browser, then one the server cannot read
+    fake = _save_bill(client, h, "2026-09", 200, image_sha256="f" * 64).json()["record"]
+    mine = _bill_photo(client, h, (1, 2, 3), local_kwh=100)
+    local = _save_bill(client, h, "2026-10", 100, image_sha256=mine).json()["record"]
+    blank = _bill_photo(client, h, (3, 2, 1))
+    unread = _save_bill(client, h, "2026-11", 50, image_sha256=blank).json()["record"]
+    for rec in (fake, local, unread):
+        assert rec["evidence_level"] == "SELF_REPORTED" and rec["reward_xp_awarded"] == 0
+    # The server read 40 but the player typed 10
+    _server_reads(monkeypatch, kwh_used=40)
+    photo = _bill_photo(client, h, (9, 99, 9))
+    assert _save_bill(client, h, "2026-12", 10, image_sha256=photo).json()["record"]["reward_xp_awarded"] == 0
+
+
+def test_bill_periods_and_meter_numbers(client, monkeypatch):
+    h, _ = _create_user(client, "BillRules")
+    for period in ("2026-99", "2026-00", "2099-01"):
+        assert _save_bill(client, h, period, 100).status_code == 422
+    assert _save_bill(client, h, "2026-10", 999, previous_reading=100, current_reading=200).status_code == 400
+    assert _save_bill(client, h, "2026-05", 300).status_code == 200
+    _server_reads(monkeypatch, kwh_used=100)
+    photo = _bill_photo(client, h, (50, 60, 70))
+    gap = _save_bill(client, h, "2026-09", 100, image_sha256=photo).json()["record"]
+    assert gap["evidence_level"] == "BILL_RECORDED" and gap["reward_xp_awarded"] == 0
+    # Filling in August makes September compare with August, without changing XP
+    xp = client.get("/api/profile", headers=h).json()["level"]["total_xp"]
+    assert _save_bill(client, h, "2026-08", 200).status_code == 200
+    dash = client.get("/api/impact/dashboard", headers=h).json()
+    september = dash["energy_records"][-1]
+    assert september["period_label"] == "2026-09" and september["reduction_percent"] == 50
+    assert dash["segregated_impacts"]["METER_BILL"]["kwh_saved"] == 200  # 300->200, 200->100
+    assert client.get("/api/profile", headers=h).json()["level"]["total_xp"] == xp
+
+
+def test_ecodex_xp_needs_a_scan(client):
+    h, _ = _create_user(client, "NoScan")
+    for n, extra in enumerate(({}, {"image_sha256": "a" * 64})):
+        out = client.post("/api/scanner/confirm", headers=h, json={
+            "idempotency_key": f"no-scan-{n}", "appliance_type": ("พัดลม", "โทรทัศน์")[n], **extra}).json()
+        assert out["is_new_discovery"] and out["xp_awarded"] == 0
+
+
+def test_broken_images_and_impossible_numbers(client):
+    h, _ = _create_user(client, "Limits")
+    buf = io.BytesIO()
+    Image.effect_noise((300, 300), 80).convert("RGB").save(buf, "JPEG")
+    cut = client.post("/api/scanner/analyze", headers=h, files={"file": ("cut.jpg", buf.getvalue()[:4000], "image/jpeg")})
+    assert cut.status_code == 400
+    base = dict(mode="usage", watt=50, hours=8)
+    for bad in (dict(watt=1e300), dict(hours=30), dict(quantity=1e9)):
+        assert client.post("/api/impact/calculate", json={**base, **bad}).status_code == 422
+    inf = client.post("/api/impact/calculate", content='{"mode":"usage","watt":Infinity,"hours":1}',
+                      headers={"Content-Type": "application/json"})
+    assert inf.status_code == 422
+    assert client.post("/api/agent/chat", headers=h, json={"message": "   "}).status_code == 422
+
+
+def test_chat_usage_greeting_and_newest_history(client):
+    h, _ = _create_user(client, "Chat")
+    def ask(m):
+        return client.post("/api/agent/chat", headers=h, json={"message": m}).json()["reply"]
+    assert "ใช้ไฟฟ้า" in ask("หลอด LED 9W เปิด 5 ชั่วโมงกินไฟเท่าไหร่")
+    assert "ประหยัดได้" in ask("ปิดพัดลม 50W เร็วขึ้น 2 ชั่วโมง ลดกี่บาท")
+    assert "คูเอส" in ask("สวัสดีครับ")
+    for i in range(26):
+        ask(f"พัดลม {i + 1} W เปิด 1 ชั่วโมงกี่บาท")
+    msgs = client.get("/api/agent/chat", headers=h).json()["messages"]
+    assert len(msgs) == 50 and "พัดลม 26 W" in msgs[-2]["content"]
+    assert msgs[0]["id"] < msgs[-1]["id"]
+
+
+def test_wrong_quiz_answer_stays_hidden(client):
+    h, _ = _create_user(client, "Quiz")
+    m = next(x for x in client.get("/api/missions/today", headers=h).json()["missions"] if x["mission_type"] == "KNOWLEDGE")
+    with SessionLocal() as db:
+        q = db.get(QuizQuestion, m["quiz"]["id"])
+        right, why = q.correct_index, q.explanation_th
+    url = f"/api/missions/{m['daily_mission_id']}/quiz"
+    wrong = client.post(url, headers=h, json={"selected_index": (right + 1) % 4, "idempotency_key": "quiz-wrong"})
+    assert wrong.json()["correct_index"] is None and why not in wrong.text
+    ok = client.post(url, headers=h, json={"selected_index": right, "idempotency_key": "quiz-right"}).json()
+    assert ok["correct_index"] == right and ok["explanation_th"] == why
+
+
+def test_room_streak_and_profile_devices(client):
+    h, _ = _create_user(client, "RoomStreak", appliances=["พัดลม", "หลอดไฟ"])
+    def post(version, action, **kw):
+        return client.post("/api/room", headers=h, json=dict(version=version, action=action, **kw)).json()
+    assert client.get("/api/room", headers=h).json()["todo"] == ["หลอด LED", "พัดลม"]
+    fan = dict(id="f", kind="พัดลม", name="พัดลม", source="manual", mode="hours", power=50, qty=1, use=8, rate=5)
+    assert post(0, "save", device=fan)["todo"] == ["หลอด LED"]
+    post(1, "start", target=10)
+    post(2, "check")
+    assert client.get("/api/profile", headers=h).json()["streak"]["current_streak"] == 1
+
+
+def test_parallel_requests(client):
+    from concurrent.futures import ThreadPoolExecutor
+    h, _ = _create_user(client, "Race", appliances=["พัดลม", "หลอดไฟ"])
+    fan = dict(id="f", kind="พัดลม", name="พัดลม", source="manual", mode="hours", power=50, qty=1, use=8, rate=5)
+    def many(fn):
+        with ThreadPoolExecutor(8) as pool:
+            return [r for r in pool.map(fn, range(8))]
+    saves = many(lambda i: client.post("/api/room", headers=h, json=dict(version=0, action="save", device=fan)))
+    assert sorted(r.status_code for r in saves) == [200] + [409] * 7
+    m = next(x for x in client.get("/api/missions/today", headers=h).json()["missions"] if x["mission_type"] == "ACTION")
+    done = many(lambda i: client.post(f"/api/missions/{m['daily_mission_id']}/complete", headers=h,
+                                      json={"idempotency_key": f"race-key-{i}"}))
+    assert {r.status_code for r in done} <= {200, 503}
+    assert sum(r.status_code == 200 and not r.json()["already_submitted"] for r in done) == 1
+    hist = client.get("/api/xp/history", headers=h).json()
+    assert hist["total_xp"] == sum(t["amount"] for t in hist["transactions"])
+
+
+def test_health_endpoint(client):
+    res = client.get("/api/health")
+    assert res.status_code == 200
+    assert res.json() == {"status": "ok"}
+
+
+def test_room_stability_preview_lowercase_join_and_corrupt_json(client):
+    from backend.models import User
+    from backend.room import RoomState
+
+    h1, u1 = _create_user(client, "RoomStable1")
+    h2, _ = _create_user(client, "RoomStable2")
+
+    # Preview on empty room must return 422 and must NOT create a RoomState row
+    bad_preview = client.post("/api/room", headers=h1, json={"version": 0, "action": "preview", "target": 100})
+    assert bad_preview.status_code == 422
+    with SessionLocal() as db:
+        user_row = db.query(User).filter(User.user_uuid == u1["user_uuid"]).first()
+        assert user_row is not None
+        assert db.get(RoomState, user_row.id) is None
+
+    # Team code join should normalize whitespace and lowercase
+    created = client.post("/api/room", headers=h1, json={"version": 0, "action": "createTeam"})
+    assert created.status_code == 200
+    code = created.json()["code"]
+    joined = client.post(
+        "/api/room",
+        headers=h2,
+        json={"version": 0, "action": "join", "code": f"  {code.lower()}  "},
+    )
+    assert joined.status_code == 200
+    assert joined.json()["code"] == code
+
+    # Corrupted RoomState JSON must gracefully degrade instead of 500
+    with SessionLocal() as db:
+        user_row = db.query(User).filter(User.user_uuid == u1["user_uuid"]).first()
+        state = db.get(RoomState, user_row.id)
+        assert state is not None
+        state.data = "{corrupted-json"
+        state.plan = "{bad-plan"
+        db.commit()
+
+    room_res = client.get("/api/room", headers=h1)
+    assert room_res.status_code == 200
+    assert room_res.json()["items"] == []
+    assert room_res.json()["plan"] is None
+    missions_res = client.get("/api/missions/today", headers=h1)
+    assert missions_res.status_code == 200
+
+
+def test_ai_multipart_thought_retry_and_local_analysis_provider_none(client, monkeypatch):
+    import asyncio
+    import json as _json
+    import httpx
+    import backend.ai_service as ai
+    from backend import local_analysis
+
+    # Thought parts and empty/blocked responses must be parsed safely
+    thought_body = {
+        "candidates": [
+            {
+                "content": {
+                    "parts": [
+                        {"text": "internal reasoning", "thought": True},
+                        {"text": '{"appliance_type":"พัดลม","watt":50,"confidence":0.9}'},
+                    ]
+                }
+            }
+        ]
+    }
+    assert "internal reasoning" not in ai._extract_gemini_text(thought_body)
+    assert '"พัดลม"' in ai._extract_gemini_text(thought_body)
+    assert ai._extract_gemini_text({"promptFeedback": {"blockReason": "SAFETY"}}) == ""
+
+    # Transient 503 retries once and succeeds
+    attempts = []
+
+    async def flaky_post(self, *args, **kwargs):
+        attempts.append(1)
+        if len(attempts) == 1:
+            return httpx.Response(503, request=httpx.Request("POST", "https://example.org"))
+        return httpx.Response(200, request=httpx.Request("POST", "https://example.org"), json=thought_body)
+
+    async def no_sleep(_secs):
+        return None
+
+    monkeypatch.setattr(ai, "active_ai_provider", lambda *args: "gemini")
+    monkeypatch.setattr(httpx.AsyncClient, "post", flaky_post)
+    monkeypatch.setattr(ai.asyncio, "sleep", no_sleep)
+    vision = asyncio.run(ai.analyze_appliance_vision(b"fake-bytes", "image/jpeg", "device"))
+    assert len(attempts) == 2
+    assert vision["appliance_type"] == "พัดลม"
+    assert vision["watt"] == 50.0
+
+    # local_analysis.identify must guard provider=None without TypeError
+    async def remote_none_provider(_image_bytes, mime_type="image/jpeg", mode="label"):
+        return {
+            "appliance_type": "พัดลม",
+            "brand": "",
+            "model": "",
+            "watt": None,
+            "annual": None,
+            "has_label5": None,
+            "label5_stars": None,
+            "confidence": 0.8,
+            "visible_evidence": [],
+            "needs_confirmation": False,
+            "provider": None,
+        }
+
+    with SessionLocal() as db:
+        out = asyncio.run(
+            local_analysis.identify(
+                db,
+                b"fake",
+                "image/jpeg",
+                "label",
+                _json.dumps({"watt": 50}),
+                remote_none_provider,
+            )
+        )
+    assert out["watt"] == 50.0
+    assert out["provider"] == "OCR + unknown"
+
+
+def test_concurrent_scanner_confirm_no_500(client):
+    from concurrent.futures import ThreadPoolExecutor
+
+    h, _ = _create_user(client, "ScanRace")
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 64), (12, 88, 144)).save(buf, "JPEG")
+    scan = client.post("/api/scanner/analyze", headers=h, files={"file": ("fan.jpg", buf.getvalue(), "image/jpeg")})
+    assert scan.status_code == 200
+    sha = scan.json()["anti_cheat"]["image_sha256"]
+
+    def confirm(i: int):
+        return client.post(
+            "/api/scanner/confirm",
+            headers=h,
+            json={
+                "idempotency_key": f"scan-race-{i}",
+                "appliance_type": "พัดลม",
+                "image_sha256": sha,
+            },
+        )
+
+    with ThreadPoolExecutor(6) as pool:
+        results = list(pool.map(confirm, range(6)))
+
+    assert {r.status_code for r in results} <= {200, 503}
+    assert sum(r.status_code == 200 and r.json()["is_new_discovery"] for r in results) <= 1
+    hist = client.get("/api/xp/history", headers=h).json()
+    assert hist["total_xp"] == sum(t["amount"] for t in hist["transactions"])
+
+
+def test_meter_continuity_tolerance(client, monkeypatch):
+    h, _ = _create_user(client, "MeterTol")
+    first = client.post(
+        "/api/energy/records",
+        headers=h,
+        json={
+            "period_label": "2026-08",
+            "input_method": "meter_photo",
+            "previous_reading": 100.0,
+            "current_reading": 400.0,
+            "kwh_used": 300.0,
+            "days_in_period": 30,
+            "confirmed_by_user": True,
+        },
+    )
+    assert first.status_code == 200
+
+    _server_reads(monkeypatch, current_reading=600.2)
+    photo_sha = _bill_photo(client, h, (25, 75, 125))
+    second = client.post(
+        "/api/energy/records",
+        headers=h,
+        json={
+            "period_label": "2026-09",
+            "input_method": "meter_photo",
+            "previous_reading": 400.2,
+            "current_reading": 600.2,
+            "kwh_used": 200.0,
+            "days_in_period": 30,
+            "confirmed_by_user": True,
+            "image_sha256": photo_sha,
+        },
+    )
+    assert second.status_code == 200
+    rec = second.json()["record"]
+    assert rec["evidence_level"] == "PHOTO_SUPPORTED"
+    assert rec["reward_xp_awarded"] > 0
+
+
+def test_knowledge_search_cache_consistency(client):
+    from backend.agent_tools import search_egat_knowledge
+
+    with SessionLocal() as db:
+        first = search_egat_knowledge(db, "ฉลากเบอร์ 5", limit=4)
+        second = search_egat_knowledge(db, "ฉลากเบอร์ 5", limit=4)
+        assert first == second
+        assert first["count"] > 0
+        custom1 = search_egat_knowledge(db, "ฉลากเบอร์ 5 โรงไฟฟ้า", limit=4)
+        custom2 = search_egat_knowledge(db, "ฉลากเบอร์ 5 โรงไฟฟ้า", limit=4)
+        assert custom1 == custom2

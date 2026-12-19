@@ -5,6 +5,7 @@ export type Device = {
   kind: string;
   name: string;
   source: string;
+  peer?: string;
   mode: "hours" | "annual" | "cycle";
   power: number;
   use: number;
@@ -31,6 +32,7 @@ export type Plan = {
 };
 export type Room = {
   items: Device[];
+  todo: string[]; // owned in the profile, not in the room yet
   plan: Plan | null;
   today: string;
   version: number;

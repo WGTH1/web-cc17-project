@@ -6,7 +6,6 @@ import {
   BookmarkPlus,
   BookOpen,
   Camera,
-  ChevronLeft,
   Database,
   Flashlight,
   ImagePlus,
@@ -131,7 +130,7 @@ function ScanInner() {
   async function startCam() {
     stopCam();
     if (!navigator.mediaDevices?.getUserMedia) {
-      toast("อุปกรณ์นี้ไม่รองรับการเปิดกล้องโดยตรง กรุณาอัปโหลดรูปภาพแทน", "error");
+      toast("อุปกรณ์นี้ไม่รองรับการเปิดกล้องโดยตรง กดเลือกรูปแทนได้เลย", "error");
       return;
     }
     try {
@@ -168,7 +167,13 @@ function ScanInner() {
           : {};
       setTorchSupported(Boolean(caps.torch));
     } catch (e) {
-      toast((e as Error).message || "เปิดกล้องไม่สำเร็จ กรุณาใช้ปุ่มอัปโหลดรูป", "error");
+      const denied = (e as Error).name === "NotAllowedError";
+      toast(
+        denied
+          ? "ยังไม่ได้อนุญาตให้ใช้กล้อง เปิดสิทธิ์ในเบราว์เซอร์ หรือกดเลือกรูปแทน"
+          : "เปิดกล้องไม่ได้ กดเลือกรูปแทนได้เลย",
+        "error",
+      );
     }
   }
 
@@ -218,38 +223,14 @@ function ScanInner() {
     setAnalyzing(true);
     setAnalysis(null);
     try {
-      const res = await ecoApi.analyzeScan(file, mode);
+      const hint = await readLabel(file).catch(() => null);
       if (!mountedRef.current || previewUrlRef.current !== nextUrl) return;
-      if (
-        res.provider === "no_api_key" ||
-        (mode === "label" &&
-          !res.vision_result.watt &&
-          !res.vision_result.annual)
-      ) {
-        const local = await readLabel(file).catch(() => null);
-        if (!mountedRef.current || previewUrlRef.current !== nextUrl) return;
-        const v = res.vision_result;
-        if (local) {
-          v.appliance_type ||= local.kind || "";
-          v.watt ??= local.watt;
-          v.annual ??= local.annual;
-        }
-        if (res.provider === "no_api_key" || local?.watt || local?.annual) {
-          res.provider = "OCR";
-          res.error_message =
-            v.watt || v.annual
-              ? null
-              : "อ่านตัวเลขไม่ชัด ลองถ่ายป้ายใกล้ขึ้น หรือเลือกประเภทแล้วกรอกเอง";
-          res.verification.message = "อ่านตัวอักษรในเครื่อง · ตรวจสอบกับป้ายอีกครั้ง";
-          v.visible_evidence = [
-            v.watt ? v.watt + " W" : "",
-            v.annual ? v.annual + " kWh/ปี" : "",
-          ].filter(Boolean);
-        }
-      }
-      setAnalysis(res);
-      setLastScanVision(res.vision_result);
-      const vr = res.vision_result;
+      const res = await ecoApi.analyzeScan(file, mode, {
+        ...hint,
+        kind: hint?.kind || linkedDevice.current?.kind || "",
+      });
+      if (!mountedRef.current || previewUrlRef.current !== nextUrl) return;
+      const vr = { ...res.vision_result };
       const vtype = (vr.appliance_type || "").trim();
       const vlow = vtype.toLowerCase();
       let matched = (data ? Object.keys(data.refs) : CATEGORIES).find(
@@ -282,6 +263,9 @@ function ScanInner() {
         vr.model ||= previous.model;
         vr.appliance_type ||= matched;
       }
+      const normalizedRes = { ...res, vision_result: vr };
+      setAnalysis(normalizedRes);
+      setLastScanVision(vr);
       setDetected(matched || "");
       setApplianceType(matched || "");
       setBrand(vr.brand || "");
@@ -343,7 +327,7 @@ function ScanInner() {
       const totalGain =
         (out.xp_awarded || 0) + (out.mission_result?.xp_awarded || 0);
       showReward({
-        title: out.is_new_discovery ? "ค้นพบไอเทมใหม่!" : "ดูข้อมูลสำเร็จ",
+        title: out.is_new_discovery ? "เก็บลง EcoDex แล้ว" : "มีใน EcoDex อยู่แล้ว",
         subtitle: out.verification_message,
         xpAwarded: totalGain,
         bonusXp: out.mission_result?.bonus_xp_awarded || 0,
@@ -353,7 +337,7 @@ function ScanInner() {
           ...(out.mission_result?.new_achievements || []),
         ],
         extraNote: out.duplicate_image_blocked_xp
-          ? "ภาพนี้ถูกตรวจพบว่าซ้ำ จึงบันทึกเพื่อเรียนรู้โดยไม่เพิ่ม XP"
+          ? "ภาพนี้เคยใช้แล้ว จึงไม่ได้ XP เพิ่ม"
           : out.carbon_note,
       });
       try {
@@ -371,27 +355,20 @@ function ScanInner() {
     }
   }
 
+  const exact =
+    analysis?.verification.status === "exact_model" &&
+    detected === applianceType &&
+    brand === analysis.vision_result.brand &&
+    model === analysis.vision_result.model;
+
   return (
     <>
-      <div className="flex items-center justify-between">
-        <Link
-          href="/"
-          className="w-10 h-10 rounded-full bg-white/90 grid place-items-center text-[#2e1065] shadow-md"
-        >
-          <ChevronLeft className="w-5 h-5" />
-        </Link>
-        <h2 className="font-display font-black text-2xl text-white glow-title">
-          สแกนค่าไฟ
-        </h2>
-        <span className="px-3.5 py-1 rounded-full bg-[#3a1c72]/90 border border-[#a78bfa]/50 text-[#ffeb7a] text-xs font-extrabold">
-          {dexText}
-        </span>
-      </div>
+      <h1 className="font-bold text-2xl">สแกนดูค่าไฟ</h1>
 
       <div
         className={`grid grid-cols-1 gap-4 items-start ${analysis || manual ? "lg:grid-cols-[1.05fr_1fr]" : "max-w-[680px] mx-auto w-full"}`}
       >
-        <section className="cosmic-glass rounded-[26px] p-3 sm:p-4 lg:sticky lg:top-20">
+        <section className="surface rounded-2xl p-3 sm:p-4 lg:sticky lg:top-20">
           <div className="scan-tabs">
             {(["device", "label"] as const).map((m) => (
               <button
@@ -407,7 +384,7 @@ function ScanInner() {
               </button>
             ))}
           </div>
-          <div className="camera-view relative w-full aspect-[4/3] max-h-[420px] bg-[#0f0624] rounded-[20px] overflow-hidden grid place-items-center border border-[#a78bfa]/30">
+          <div className="camera-view relative w-full aspect-[4/3] max-h-[420px] bg-inset rounded-2xl overflow-hidden grid place-items-center border border-line">
             <video
               ref={videoRef}
               autoPlay
@@ -443,7 +420,7 @@ function ScanInner() {
                     ? "ถ่ายให้เห็นตัวเลข W หรือ kWh/ปี ชัดเจน"
                     : "ถ่ายให้เห็นทั้งเครื่อง"}
                 </p>
-                <p className="text-xs text-[#c4b5fd]">
+                <p className="text-xs text-mist">
                   {mode === "label"
                     ? "หลีกเลี่ยงแสงสะท้อนและข้อมูลส่วนตัว"
                     : "ถ้าไม่เห็นวัตต์ ลองถ่ายป้ายด้านหลัง"}
@@ -460,7 +437,7 @@ function ScanInner() {
               <button
                 type="button"
                 onClick={() => void startCam()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl btn-3d-gold text-xs"
+                className="btn-gold"
               >
                 <Camera className="w-4 h-4" /> เปิดกล้อง
               </button>
@@ -468,7 +445,7 @@ function ScanInner() {
               <button
                 type="button"
                 onClick={() => void captureFrame()}
-                className="w-16 h-16 rounded-full bg-[#ffc83d] border-4 border-white text-[#1c0b3d] grid place-items-center shadow-[0_0_24px_rgba(255,200,61,0.65)]"
+                className="w-16 h-16 rounded-full bg-gold border-4 border-white text-on-gold grid place-items-center"
                 aria-label="ถ่ายภาพ"
               >
                 <Aperture className="w-7 h-7" />
@@ -478,11 +455,8 @@ function ScanInner() {
               <button
                 type="button"
                 onClick={() => void toggleTorch()}
-                className={`inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-bold border ${
-                  torchOn
-                    ? "bg-[#ffc83d] text-[#1c0b3d]"
-                    : "bg-[#3a1c72] text-white border-[#a78bfa]/40"
-                }`}
+                aria-pressed={torchOn}
+                className="choice inline-flex items-center gap-1"
               >
                 <Flashlight className="w-4 h-4" /> ไฟฉาย
               </button>
@@ -499,17 +473,20 @@ function ScanInner() {
                   setAnalysis(null);
                   linkedDevice.current = null;
                 }}
-                className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-[#3a1c72] text-white text-xs font-bold border border-[#a78bfa]/40"
+                className="btn-line"
               >
                 <RotateCcw className="w-4 h-4" /> ถ่ายใหม่
               </button>
             ) : null}
-            <label className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#3a1c72] border border-[#7dd3fc]/60 text-[#7dd3fc] text-xs font-bold cursor-pointer">
-              <ImagePlus className="w-4 h-4" /> อัปโหลดรูป
+            <label
+              aria-disabled={analyzing}
+              className={`btn-line has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-[#5fd0f5] ${analyzing ? "opacity-55 pointer-events-none" : ""}`}
+            >
+              <ImagePlus className="w-4 h-4" /> เลือกรูป
               <input
                 type="file"
                 accept="image/*"
-                className="hidden"
+                className="sr-only"
                 onChange={(e) => {
                   const f = e.target.files?.[0];
                   if (f) {
@@ -523,7 +500,7 @@ function ScanInner() {
           </fieldset>
           {analysis && applianceType && mode === "device" && (
             <button
-              className="mt-4 w-full rounded-xl bg-[#b8f782] text-[#013935] py-3 font-bold"
+              className="btn-line mt-4 w-full"
               onClick={() => {
                 linkedDevice.current = { kind: applianceType, brand, model };
                 setMode("label");
@@ -557,127 +534,77 @@ function ScanInner() {
               </button>
             )}
             <small>
-              ภาพจะถูกส่งให้เซิร์ฟเวอร์วิเคราะห์ หากเปิด Vision จะส่งต่อผู้ให้บริการ AI ด้วย
-              หลีกเลี่ยงข้อมูลส่วนตัว
+              ระบบอ่านป้ายในเครื่องคุณก่อน แล้วส่งรูปไปเทียบที่เซิร์ฟเวอร์ EcoQuest ถ้าข้อมูลไม่พอจะส่งรูปให้
+              Gemini จึงไม่ควรถ่ายติดข้อมูลส่วนตัว
             </small>
             <div className="flex justify-between">
               <Link href="/room">ห้องของฉัน ({room?.items.length ?? 0})</Link>
               <Link href="/ecodex">สมุดสะสม {dexText}</Link>
             </div>
           </div>
-          <p className="text-[11px] text-[#c4b5fd] text-center mt-2">
-            {linkedMissionId
-              ? "เชื่อมกับภารกิจสำรวจวันนี้"
-              : "ไม่นับเป็นการลดคาร์บอนโดยอัตโนมัติ"}
-          </p>
+          {linkedMissionId ? (
+            <p className="text-sm text-mist mt-2">การสแกนนี้นับเป็นภารกิจสำรวจของวันนี้</p>
+          ) : null}
         </section>
 
         {analyzing ? (
-          <div className="cosmic-glass rounded-[24px] p-6 text-center">
-            <img
-              src="/assets/space-bird-jetpack.png"
-              alt="กำลังวิเคราะห์"
-              className="w-24 mx-auto animate-float mb-2"
-            />
-            <p className="text-sm font-bold text-white">
-              กำลังอ่านภาพและค้นข้อมูล กฟผ. ครั้งแรกอาจใช้เวลาสักครู่
-            </p>
+          <div role="status" className="surface rounded-2xl p-6 text-center">
+            <p>กำลังอ่านตัวเลขและเทียบข้อมูล กฟผ. ครั้งแรกอาจใช้เวลาสักครู่</p>
           </div>
         ) : analysis || manual ? (
           <section
             ref={resultsRef}
-            className="scroll-mt-20 cosmic-glass rounded-[26px] p-4 sm:p-5 relative z-10 animate-pop"
+            className="scroll-mt-20 surface rounded-2xl p-4 sm:p-5 animate-pop"
           >
             {analysis && (
               <>
-                <div className="flex items-center gap-3 mb-3">
-                  <img
-                    src="/assets/space-bird-earth.png"
-                    alt="น้องคูเอส"
-                    className="w-20 shrink-0"
-                  />
-                  <div>
-                    <h3 className="text-base font-extrabold text-white glow-title">
-                      {analysis.verification.status === "exact_model" &&
-                      detected === applianceType &&
-                      brand === analysis.vision_result.brand &&
-                      model === analysis.vision_result.model
-                        ? "พบรุ่นในฐานข้อมูล กฟผ.!"
-                        : "ตรวจสอบข้อมูลก่อนบันทึก"}
-                    </h3>
-                    <div className="flex flex-wrap gap-1.5 mt-1">
-                      <span
-                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-                          analysis.verification.status === "exact_model" &&
-                          detected === applianceType &&
-                          brand === analysis.vision_result.brand &&
-                          model === analysis.vision_result.model
-                            ? "bg-[#a3e635] text-[#073d25]"
-                            : "bg-[#ffc83d] text-[#1c0b3d]"
-                        }`}
-                      >
-                        {analysis.verification.status === "exact_model" &&
-                        detected === applianceType &&
-                        brand === analysis.vision_result.brand &&
-                        model === analysis.vision_result.model
-                          ? "ตรวจสอบรุ่นสำเร็จ"
-                          : "ต้องยืนยันข้อมูล"}
-                      </span>
-                      {analysis.anti_cheat.is_duplicate_image ? (
-                        <span className="px-2.5 py-0.5 rounded-full bg-[#ef4444] text-white text-[11px] font-bold">
-                          ภาพซ้ำ
-                        </span>
-                      ) : analysis.anti_cheat.discovery_cap_reached ? (
-                        <span className="px-2.5 py-0.5 rounded-full bg-[#ede9fe] text-[#5b2bb5] text-[11px] font-bold">
-                          ครบโควตา Discovery วันนี้
-                        </span>
-                      ) : (
-                        <span className="px-2.5 py-0.5 rounded-full bg-[#ffeb7a] text-[#1c0b3d] text-[11px] font-extrabold">
-                          +10 XP
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
+                <h2 className="text-lg font-bold">
+                  {exact ? "พบรุ่นนี้ในฐานข้อมูล กฟผ." : "ตรวจข้อมูลก่อนบันทึก"}
+                </h2>
+                <p className="text-sm text-mist mb-3">
+                  {analysis.anti_cheat.is_duplicate_image
+                    ? "ภาพนี้เคยใช้แล้ว บันทึกได้แต่ไม่ได้ XP"
+                    : analysis.anti_cheat.discovery_cap_reached
+                      ? "วันนี้ได้ XP จากการสแกนครบแล้ว"
+                      : "บันทึกลง EcoDex ได้สูงสุด 10 XP"}
+                </p>
 
                 {analysis.error_message ? (
-                  <div className="flex gap-2 p-3 rounded-2xl bg-[#fff6d8] border border-[#ffe08a] text-xs text-[#5c3b00] font-semibold mb-2">
+                  <div className="flex gap-2 p-3 rounded-xl bg-warn text-sm text-warn-ink mb-2">
                     <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                     <span>{analysis.error_message}</span>
                   </div>
                 ) : null}
                 {analysis.anti_cheat.is_duplicate_image ? (
-                  <div className="flex gap-2 p-3 rounded-2xl bg-[#fee2e2] text-xs text-[#7f1d1d] mb-2">
+                  <div className="flex gap-2 p-3 rounded-xl bg-bad-soft text-sm text-bad-ink mb-2">
                     <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
                     <span>{analysis.anti_cheat.note}</span>
                   </div>
                 ) : null}
-                <div className="flex gap-2 p-2.5 rounded-2xl bg-[#1b0b3c]/80 border border-[#a78bfa]/35 text-xs text-[#e9d5ff] mb-3">
-                  <Database className="w-4 h-4 shrink-0 mt-0.5 text-[#7dd3fc]" />
+                <div className="flex gap-2 text-sm text-mist mb-3">
+                  <Database className="w-4 h-4 shrink-0 mt-0.5 text-mist" />
                   <span>
                     {analysis.verification.message}{" "}
                     {analysis.provider === "OCR"
-                      ? "(OCR)"
-                      : `(${analysis.provider}, ${Math.round(analysis.vision_result.confidence * 100)}%)`}
+                      ? "(อ่านตัวหนังสือในเครื่องคุณ)"
+                      : `(AI มั่นใจ ${Math.round(analysis.vision_result.confidence * 100)}%)`}
                   </span>
                 </div>
 
                 {analysis.vision_result.visible_evidence?.length > 0 && (
                   <p className="text-sm mb-3 break-words">
-                    อ่านจากภาพ ·{" "}
+                    ข้อความที่อ่านได้:{" "}
                     {analysis.vision_result.visible_evidence
                       .slice(0, 4)
-                      .join(" · ")}
+                      .join(", ")}
                   </p>
                 )}
               </>
             )}
-            <div className="cosmic-light-card rounded-2xl p-3.5 space-y-2.5 text-[#241149]">
-              <h3 className="font-bold text-lg">คำนวณค่าไฟของคุณ</h3>
-              <div>
-                <label className="block text-xs font-bold text-[#1f0d45] mb-1">
-                  ประเภทอุปกรณ์
-                </label>
+            <div className="paper rounded-2xl p-3.5 space-y-2.5 text-ink">
+              <h2 className="font-bold text-lg">คำนวณค่าไฟ</h2>
+              <label className="field-label">
+                ประเภทเครื่องใช้
                 <select
                   value={applianceType}
                   onChange={(e) => {
@@ -690,7 +617,7 @@ function ScanInner() {
                       setHasLabel5("");
                     }
                   }}
-                  className="w-full min-h-[42px] px-3 rounded-xl border border-[#c4b5fd] bg-white text-sm"
+                  className="control"
                 >
                   <option value="">เลือกเครื่องใช้ไฟฟ้า</option>
                   {(data ? Object.keys(data.refs) : CATEGORIES).map((c) => (
@@ -699,18 +626,26 @@ function ScanInner() {
                     </option>
                   ))}
                 </select>
-              </div>
+              </label>
               {failed && (
                 <p>
                   โหลดข้อมูลไม่สำเร็จ{" "}
-                  <button onClick={() => location.reload()}>ลองอีกครั้ง</button>
+                  <button className="underline font-bold min-h-11" onClick={() => location.reload()}>
+                    ลองอีกครั้ง
+                  </button>
                 </p>
               )}
               {applianceType && room && data && (
                 <Simulator
                   key={applianceType}
                   kind={applianceType}
-                  readBy={analysis?.provider === "OCR" ? "OCR" : "AI"}
+                  readBy={
+                    analysis?.provider === "OCR"
+                      ? "OCR ในเครื่อง"
+                      : analysis?.provider?.startsWith("OCR +")
+                        ? "OCR และ Gemini"
+                        : "Gemini"
+                  }
                   name={[applianceType, brand, model]
                     .filter(Boolean)
                     .join(" ")
@@ -734,31 +669,27 @@ function ScanInner() {
               {analysis && applianceType && (
                 <details open={!!linkedMissionId}>
                   <summary className="cursor-pointer font-bold py-3">
-                    ยืนยันข้อมูลเพื่อสะสม EcoDex
+                    เก็บลงสมุดสะสม EcoDex
                   </summary>
                   <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block text-xs font-bold text-[#1f0d45] mb-1">
-                        ยี่ห้อ (ไม่เดา)
-                      </label>
+                    <label className="field-label">
+                      ยี่ห้อที่เห็นบนเครื่อง
                       <input
                         value={brand}
                         onChange={(e) => setBrand(e.target.value)}
                         placeholder="เช่น SAIJO DENKI"
-                        className="w-full min-h-[42px] px-3 rounded-xl border border-[#c4b5fd] bg-white text-sm"
+                        className="control"
                       />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold text-[#1f0d45] mb-1">
-                        รุ่น (ถ้ามี)
-                      </label>
+                    </label>
+                    <label className="field-label">
+                      รุ่น (ถ้ามี)
                       <input
                         value={model}
                         onChange={(e) => setModel(e.target.value)}
                         placeholder="เว้นว่างได้"
-                        className="w-full min-h-[42px] px-3 rounded-xl border border-[#c4b5fd] bg-white text-sm"
+                        className="control"
                       />
-                    </div>
+                    </label>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     <div className="text-sm py-2">
@@ -766,32 +697,28 @@ function ScanInner() {
                       <br />
                       {watt ? watt + " W" : "ไม่ระบุ"}
                     </div>
-                    <div>
-                      <label className="block text-xs font-bold text-[#1f0d45] mb-1">
-                        เบอร์ 5
-                      </label>
+                    <label className="field-label">
+                      ฉลากเบอร์ 5
                       <select
                         value={hasLabel5}
                         onChange={(e) => {
                           setHasLabel5(e.target.value);
                           setStars("");
                         }}
-                        className="w-full min-h-[42px] px-2 rounded-xl border border-[#c4b5fd] bg-white text-sm"
+                        className="control"
                       >
                         <option value="">ไม่ระบุ</option>
                         <option value="true">มี</option>
                         <option value="false">ไม่มี</option>
                       </select>
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold text-[#1f0d45] mb-1">
-                        ดาว
-                      </label>
+                    </label>
+                    <label className="field-label">
+                      ดาวบนฉลาก
                       <select
                         disabled={hasLabel5 !== "true"}
                         value={stars}
                         onChange={(e) => setStars(e.target.value)}
-                        className="w-full min-h-[42px] px-2 rounded-xl border border-[#c4b5fd] bg-white text-sm"
+                        className="control"
                       >
                         <option value="">ไม่ระบุ</option>
                         {[0, 1, 2, 3, 4, 5].map((s) => (
@@ -800,16 +727,16 @@ function ScanInner() {
                           </option>
                         ))}
                       </select>
-                    </div>
+                    </label>
                   </div>
                   <button
                     type="button"
                     disabled={confirming}
                     onClick={() => void handleConfirm()}
-                    className="w-full min-h-[50px] rounded-2xl btn-3d-gold text-sm flex items-center justify-center gap-2 disabled:opacity-60"
+                    className="btn-gold w-full mt-3"
                   >
                     <BookmarkPlus className="w-5 h-5" />{" "}
-                    {confirming ? "กำลังบันทึก..." : "ยืนยันและบันทึกลง EcoDex"}
+                    {confirming ? "กำลังบันทึก…" : "บันทึกลง EcoDex"}
                   </button>
                 </details>
               )}
@@ -825,7 +752,7 @@ export default function ScanPage() {
   return (
     <Suspense
       fallback={
-        <div className="text-center py-12 text-sm text-[#e9d5ff]">
+        <div className="text-center py-20 text-mist">
           กำลังเปิดหน้าสแกน...
         </div>
       }

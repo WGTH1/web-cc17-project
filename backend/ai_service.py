@@ -8,13 +8,110 @@ Strict rules:
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
+import logging
 import re
+import weakref
 from typing import Any, Optional
 
 import httpx
 from sqlalchemy.orm import Session
+
+logger = logging.getLogger("ecoquest.ai")
+
+_http_clients: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, httpx.AsyncClient]" = weakref.WeakKeyDictionary()
+
+
+def _get_http_client() -> httpx.AsyncClient:
+    loop = asyncio.get_running_loop()
+    client = _http_clients.get(loop)
+    if client is None or client.is_closed:
+        client = httpx.AsyncClient(timeout=35.0)
+        _http_clients[loop] = client
+    return client
+
+
+async def close_http_client() -> None:
+    loop = asyncio.get_running_loop()
+    client = _http_clients.pop(loop, None)
+    if client is not None and not client.is_closed:
+        await client.aclose()
+
+
+async def _post_with_retry(
+    url: str,
+    *,
+    headers: dict[str, str],
+    payload: dict[str, Any],
+    timeout: float = 30.0,
+) -> httpx.Response:
+    client = _get_http_client()
+    safe_url = url.split("?")[0]
+    for attempt in range(2):
+        try:
+            r = await client.post(url, headers=headers, json=payload, timeout=timeout)
+            if r.status_code in (429, 502, 503, 504) and attempt == 0:
+                logger.warning("Transient HTTP %s from %s; retrying once", r.status_code, safe_url)
+                await asyncio.sleep(0.6)
+                continue
+            r.raise_for_status()
+            return r
+        except httpx.TransportError as exc:
+            if attempt == 0:
+                logger.warning("Transport error calling %s (%s); retrying once", safe_url, type(exc).__name__)
+                await asyncio.sleep(0.6)
+                continue
+            raise
+    raise RuntimeError(f"Unexpected retry fallthrough for {safe_url}")
+
+
+def _extract_gemini_parts(body: Any) -> list[dict]:
+    if not isinstance(body, dict):
+        return []
+    cands = body.get("candidates")
+    if not isinstance(cands, list) or not cands:
+        return []
+    first = cands[0]
+    if not isinstance(first, dict):
+        return []
+    content = first.get("content")
+    if not isinstance(content, dict):
+        return []
+    parts = content.get("parts")
+    return [p for p in parts if isinstance(p, dict)] if isinstance(parts, list) else []
+
+
+def _extract_gemini_text(body: Any) -> str:
+    parts = _extract_gemini_parts(body)
+    return "".join(
+        p["text"]
+        for p in parts
+        if not p.get("thought") and isinstance(p.get("text"), str)
+    ).strip()
+
+
+def _extract_openai_text(body: Any) -> str:
+    if not isinstance(body, dict):
+        return ""
+    choices = body.get("choices")
+    if not isinstance(choices, list) or not choices:
+        return ""
+    first = choices[0]
+    msg = first.get("message") if isinstance(first, dict) else None
+    if not isinstance(msg, dict):
+        return ""
+    content = msg.get("content")
+    if isinstance(content, str):
+        return content.strip()
+    if isinstance(content, list):
+        return "".join(
+            item.get("text", "")
+            for item in content
+            if isinstance(item, dict) and isinstance(item.get("text"), str)
+        ).strip()
+    return ""
 
 from backend.agent_tools import TOOL_SCHEMAS, execute_tool
 from backend.config import (
@@ -146,7 +243,7 @@ def _normalize_vision_payload(data: Optional[dict]) -> dict:
 
 async def analyze_appliance_vision(image_bytes: bytes, mime_type: str = "image/jpeg", mode: str = "device") -> dict:
     prompt = VISION_PROMPT_TH + ("\nเน้นอ่านสติกเกอร์และฉลาก ถอดข้อความที่เห็นลง visible_evidence" if mode == "label" else "\nเน้นจำแนกประเภทจากตัวเครื่อง")
-    provider = active_ai_provider()
+    provider = active_ai_provider("vision")
     b64 = base64.b64encode(image_bytes).decode("ascii")
 
     if provider == "gemini":
@@ -163,15 +260,23 @@ async def analyze_appliance_vision(image_bytes: bytes, mime_type: str = "image/j
             "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json"},
         }
         try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
-                r = await client.post(url, params={"key": GEMINI_API_KEY}, json=payload)
-                r.raise_for_status()
-                body = r.json()
-            text = body["candidates"][0]["content"]["parts"][0]["text"]
+            r = await _post_with_retry(
+                url,
+                headers={"x-goog-api-key": GEMINI_API_KEY},
+                payload=payload,
+                timeout=30.0,
+            )
+            body = r.json()
+            text = _extract_gemini_text(body)
+            if not text:
+                logger.warning("Gemini vision returned empty/blocked content")
             parsed = _normalize_vision_payload(_safe_parse_json(text))
             parsed["provider"] = f"gemini:{GEMINI_MODEL}"
+            if not text:
+                parsed["error_message"] = "AI ไม่สามารถอ่านรายละเอียดจากภาพนี้ได้ กรุณาถ่ายใหม่หรือเลือกยืนยันประเภทเอง"
             return parsed
         except Exception as exc:
+            logger.warning("Gemini vision request failed: %s: %s", type(exc).__name__, exc)
             out = _normalize_vision_payload(None)
             out["provider"] = "gemini_error"
             out["error_message"] = f"ไม่สามารถวิเคราะห์ภาพผ่าน Gemini ได้ในขณะนี้ ({type(exc).__name__}) กรุณาถ่ายใหม่หรือเลือกยืนยันประเภทเอง"
@@ -192,18 +297,20 @@ async def analyze_appliance_vision(image_bytes: bytes, mime_type: str = "image/j
             ],
         }
         try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
-                r = await client.post(
-                    f"{OPENAI_BASE_URL}/chat/completions",
-                    headers={"Authorization": f"Bearer {OPENAI_API_KEY}"},
-                    json=payload,
-                )
-                r.raise_for_status()
-                text = r.json()["choices"][0]["message"]["content"]
+            r = await _post_with_retry(
+                f"{OPENAI_BASE_URL}/chat/completions",
+                headers={"Authorization": f"Bearer {OPENAI_API_KEY}"},
+                payload=payload,
+                timeout=30.0,
+            )
+            text = _extract_openai_text(r.json())
             parsed = _normalize_vision_payload(_safe_parse_json(text))
             parsed["provider"] = f"openai:{OPENAI_MODEL}"
+            if not text:
+                parsed["error_message"] = "AI ไม่สามารถอ่านรายละเอียดจากภาพนี้ได้ กรุณาถ่ายใหม่หรือเลือกยืนยันประเภทเอง"
             return parsed
         except Exception as exc:
+            logger.warning("OpenAI vision request failed: %s: %s", type(exc).__name__, exc)
             out = _normalize_vision_payload(None)
             out["provider"] = "openai_error"
             out["error_message"] = f"ไม่สามารถวิเคราะห์ภาพผ่าน OpenAI Vision ได้ ({type(exc).__name__}) กรุณาลองใหม่หรือยืนยันเอง"
@@ -221,7 +328,7 @@ async def analyze_appliance_vision(image_bytes: bytes, mime_type: str = "image/j
 
 async def analyze_bill_ocr(image_bytes: bytes, mime_type: str = "image/jpeg") -> dict:
     """OCR electricity meter or bill image (privacy-first: strips PII)."""
-    provider = active_ai_provider()
+    provider = active_ai_provider("vision")
     empty = {
         "document_type": "unknown",
         "record_date": "",
@@ -245,43 +352,47 @@ async def analyze_bill_ocr(image_bytes: bytes, mime_type: str = "image/jpeg") ->
 
     b64 = base64.b64encode(image_bytes).decode("ascii")
     try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            if provider == "gemini":
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
-                payload = {
-                    "contents": [{"parts": [{"text": BILL_OCR_PROMPT_TH}, {"inline_data": {"mime_type": mime_type, "data": b64}}]}],
-                    "generationConfig": {"temperature": 0.0, "responseMimeType": "application/json"},
-                }
-                r = await client.post(url, params={"key": GEMINI_API_KEY}, json=payload)
-                r.raise_for_status()
-                text = r.json()["candidates"][0]["content"]["parts"][0]["text"]
-            else:
-                payload = {
-                    "model": OPENAI_MODEL,
-                    "temperature": 0.0,
-                    "messages": [
-                        {
-                            "role": "user",
-                            "content": [
-                                {"type": "text", "text": BILL_OCR_PROMPT_TH},
-                                {"type": "image_url", "image_url": {"url": f"data:{mime_type};base64,{b64}"}},
-                            ],
-                        }
-                    ],
-                }
-                r = await client.post(
-                    f"{OPENAI_BASE_URL}/chat/completions",
-                    headers={"Authorization": f"Bearer {OPENAI_API_KEY}"},
-                    json=payload,
-                )
-                r.raise_for_status()
-                text = r.json()["choices"][0]["message"]["content"]
+        if provider == "gemini":
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
+            payload = {
+                "contents": [{"parts": [{"text": BILL_OCR_PROMPT_TH}, {"inline_data": {"mime_type": mime_type, "data": b64}}]}],
+                "generationConfig": {"temperature": 0.0, "responseMimeType": "application/json"},
+            }
+            r = await _post_with_retry(
+                url,
+                headers={"x-goog-api-key": GEMINI_API_KEY},
+                payload=payload,
+                timeout=30.0,
+            )
+            text = _extract_gemini_text(r.json())
+        else:
+            payload = {
+                "model": OPENAI_MODEL,
+                "temperature": 0.0,
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": BILL_OCR_PROMPT_TH},
+                            {"type": "image_url", "image_url": {"url": f"data:{mime_type};base64,{b64}"}},
+                        ],
+                    }
+                ],
+            }
+            r = await _post_with_retry(
+                f"{OPENAI_BASE_URL}/chat/completions",
+                headers={"Authorization": f"Bearer {OPENAI_API_KEY}"},
+                payload=payload,
+                timeout=30.0,
+            )
+            text = _extract_openai_text(r.json())
         parsed = _safe_parse_json(text) or {}
         empty.update({k: parsed.get(k, empty[k]) for k in empty if k in parsed})
         empty["needs_confirmation"] = True  # Always require user confirmation before saving energy record
         empty["provider"] = f"{provider}_ocr"
         return empty
     except Exception as exc:
+        logger.warning("Bill OCR (%s) failed: %s: %s", provider, type(exc).__name__, exc)
         empty["provider"] = f"{provider}_error"
         empty["error_message"] = f"อ่านภาพบิลไม่สำเร็จ ({type(exc).__name__}) กรุณาตรวจสอบตัวเลขและกรอกเอง"
         return empty
@@ -327,8 +438,13 @@ def _run_local_grounded_agent(db: Session, user: User, message: str, last_scan: 
 
     parts: list[str] = []
 
+    sufficient = True
+    if re.fullmatch(r"(สวัสดี|หวัดดี|ดีจ้า|ดีครับ|ดีค่ะ|hello|hi|hey)[\s!.]*(คูเอส|น้องคูเอส)?[\s]*(ครับ|ค่ะ|คะ|จ้า|จ้ะ)?[\s!.]*", lower):
+        parts.append("สวัสดีครับ ผมคูเอส ช่วยคิดค่าไฟและหาวิธีลดไฟจากข้อมูล กฟผ. ได้")
+        parts.append("ลองถาม เช่น พัดลม 50 W เปิด 8 ชั่วโมงเสียกี่บาท หรือ อยากลดค่าไฟ 200 บาท")
+
     # Case 1: Daily missions recommendation
-    if any(k in msg for k in ("ภารกิจ", "วันนี้", "ควรทำอะไร", "quest", "mission")):
+    elif any(k in msg for k in ("ภารกิจ", "ควรทำอะไร", "quest", "mission")):
         recs = call("recommend_daily_missions", {})
         items = recs.get("recommended", [])
         if items:
@@ -337,7 +453,7 @@ def _run_local_grounded_agent(db: Session, user: User, message: str, last_scan: 
                 imp = f" (ประเมินลด {m['impact']['est_kwh_saved']} kWh / {m['impact']['est_co2_saved']} kgCO2eq)" if m.get("impact") else ""
                 parts.append(f"{i}. [{m['mission_type']}] {m['title']} — รางวัล +{m['xp_reward']} XP{imp}")
             if recs.get("action_completed_count", 0) == 0:
-                parts.append("เคล็ดลับ: ทำครบ 3 ภารกิจโดยมี Action Quest อย่างน้อย 1 ภารกิจ จะรับโบนัส +30 XP!")
+                parts.append("เคล็ดลับ: ทำครบ 3 ภารกิจโดยมีภารกิจลงมือทำอย่างน้อย 1 ภารกิจ จะรับโบนัส +30 XP!")
         else:
             parts.append("ยินดีด้วย! คุณทำภารกิจประจำวันนี้ครบหมดแล้ว ลองกลับมาอีกทีหลังรีเซ็ต 00:00 น. (Asia/Bangkok)")
 
@@ -372,7 +488,7 @@ def _run_local_grounded_agent(db: Session, user: User, message: str, last_scan: 
             )
 
     # Case 3: Specific "reduce fan/AC/bulb by X hours" carbon impact calculation
-    elif any(k in msg for k in ("ลดเวลา", "ลดการเปิด", "เปิดน้อยลง", "ปิดเร็วขึ้น", "ลดคาร์บอนได้เท่า", "กินไฟเท่า", "เสียกี่บาท", "ค่าไฟเท่า")):
+    elif re.search(r"\d+\s*(?:ชม|ชั่วโมง|วัตต์|w\b)", lower) or any(k in msg for k in ("เปลืองไฟไหม", "กี่หน่วย", "กี่บาท", "ลดเวลา", "ลดการเปิด", "เปิดน้อยลง", "ปิดเร็วขึ้น", "ลดคาร์บอนได้เท่า", "กินไฟเท่า", "เสียกี่บาท", "ค่าไฟเท่า")):
         hours_m = re.search(r"(\d+(?:\.\d+)?)\s*(?:ชม\.?|ชั่วโมง|hr)", msg)
         watt_m = re.search(r"(\d+(?:\.\d+)?)\s*(?:w|วัตต์)", lower)
         hours = float(hours_m.group(1)) if hours_m else None
@@ -398,6 +514,18 @@ def _run_local_grounded_agent(db: Session, user: User, message: str, last_scan: 
 
         watt = float(watt_m.group(1)) if watt_m else None
         source_note = ""
+        saved = None
+        reducing = bool(re.search(r"ลด|(?<!เ)ปิด|น้อยลง", msg))  # "เปิด" contains "ปิด"
+        if watt is None and appliance_kw and not re.search(r"นิ้ว|btu", lower):
+            from backend.room import inventory, RoomState, CATEGORIES
+            devices = [d for d in inventory(db.get(RoomState, user.id))
+                       if CATEGORIES.get(d.kind) == appliance_kw and d.mode == "hours"]
+            if len(devices) == 1:
+                d = devices[0]
+                watt = d.power
+                saved = d
+                hours = d.use if hours is None and not reducing else hours
+                source_note = f"จากห้องของคุณ · {d.name} {watt:g} W × {d.qty} เครื่อง · {d.rate:g} บาท/หน่วย"
         if watt is None and appliance_kw:
             db_info = call("search_appliance_database", {"appliance": appliance_kw})
             cf_list = db_info.get("csv3_defaults", [])
@@ -409,7 +537,7 @@ def _run_local_grounded_agent(db: Session, user: User, message: str, last_scan: 
                 parts.append("ใช้ขนาดไหนครับ? ลองระบุขนาดหรือวัตต์พร้อมชั่วโมงอีกครั้ง เช่น พัดลม 16 นิ้ว เปิด 8 ชั่วโมงเสียกี่บาท")
                 for c in cf_list[:4]:
                     if c.get("watt") and hours is not None:
-                        reduced = "ลด" in msg
+                        reduced = reducing
                         r = call("calculate_carbon_impact" if reduced else "calculate_energy_usage",
                                  {"watt": c["watt"], "hours_reduced" if reduced else "hours": hours, "quantity": 1, "days": 1})
                         parts.append(f"• {c['option']} ({c['watt']} W) {'ลดได้' if reduced else 'ใช้'} {r.get('saved_baht', r.get('cost_baht'))} บาท · {r.get('saved_carbon_kg', r.get('carbon_kg'))} kgCO2eq")
@@ -423,11 +551,29 @@ def _run_local_grounded_agent(db: Session, user: User, message: str, last_scan: 
             watt = float(last_scan["watt"])
             source_note = f"อ้างอิงกำลังไฟจากภาพสแกนล่าสุดของคุณ = {watt:g} W"
 
-        if watt is not None and hours is not None:
-            if "ลด" in msg or "ปิด" in msg:
+        if hours is not None and hours > 24 or watt is not None and not 0 < watt <= 25000:
+            parts.append("กรุณาระบุเวลาไม่เกิน 24 ชั่วโมงต่อวันและกำลังไฟไม่เกิน 25,000 W")
+        elif saved and hours is not None:
+            if reducing and hours > saved.use:
+                parts.append(f"ในห้องบันทึกไว้ {saved.use:g} ชม./วัน กรุณาระบุเวลาที่ลดลงไม่เกินค่านี้ครับ")
+            elif not reducing and hours + saved.warmHours > 24:
+                parts.append("เวลารวมช่วงอุ่นต้องไม่เกิน 24 ชั่วโมงต่อวันครับ")
+            else:
+                from backend.calculator import get_energy_constants
+                factor = get_energy_constants(db).emission_factor
+                warm = 0 if reducing else saved.warm * saved.warmHours
+                units = (watt * hours + warm) * saved.qty / 1000
+                parts.append(
+                    f"{source_note}\n{'ลดได้' if reducing else 'ใช้ไฟ'} {units:.4g} หน่วย/วัน "
+                    f"({hours:g} ชม./วัน{' รวมค่าอุ่นเพิ่มเติม' if warm else ''})\n"
+                    f"≈ {units * saved.rate:.2f} บาท/วัน · {units * saved.rate * 30:.2f} บาท/เดือน (30 วัน)\n"
+                    f"คาร์บอน{'ที่ลดได้' if reducing else ''} {units * factor:.4g} kgCO2eq/วัน"
+                )
+        elif watt is not None and hours is not None:
+            if reducing:
                 res = call("calculate_carbon_impact", {"watt": watt, "hours_reduced": hours, "quantity": 1, "days": 1})
                 parts.append(
-                    f"ผลการคำนวณจาก Python Calculator ({source_note or f'กำลังไฟ {watt:g} W'}):\n"
+                    f"ถ้าลดเวลาใช้ตามนี้ ({source_note or f'กำลังไฟ {watt:g} W'}):\n"
                     f"• พลังงานที่ลดได้: {res['saved_kwh']} kWh/วัน\n"
                     f"• ค่าไฟที่ประหยัดได้โดยประมาณ: {res['saved_baht']} บาท/วัน (≈ {round(res['saved_baht'] * 30, 2)} บาท/เดือน)\n"
                     f"• คาร์บอนที่ลดได้: {res['saved_carbon_kg']} kgCO2eq/วัน (≈ {round(res['saved_carbon_kg'] * 30, 3)} kgCO2eq/เดือน)\n"
@@ -442,7 +588,7 @@ def _run_local_grounded_agent(db: Session, user: User, message: str, last_scan: 
                     f"• ปล่อยคาร์บอน: {res['carbon_kg']} kgCO2eq/วัน\n"
                     f"สูตร: {res['formula']}"
                 )
-        else:
+        elif not parts:
             missing = []
             if watt is None:
                 missing.append("กำลังไฟ (วัตต์)")
@@ -494,6 +640,7 @@ def _run_local_grounded_agent(db: Session, user: User, message: str, last_scan: 
             parts.append("• ปิดพัดลมและถอดปลั๊ก/ปิดสวิตช์รางปลั๊กเมื่อไม่มีคนใช้งาน")
             parts.append("• จัดของในตู้เย็นไม่ให้แน่นเกินไป และหลีกเลี่ยงการเปิดประตูตู้เย็นค้างไว้")
             parts.append("• ไม่เสียบปลั๊กหม้อหุงข้าวอุ่นทิ้งไว้ทั้งวัน และรีดผ้าครั้งละจำนวนมาก")
+        sufficient = explicit_no_ac or bool(kb.get("results"))
         if kb.get("results"):
             parts.append("ข้อมูลเพิ่มเติมจากคลังความรู้ กฟผ.:" if parts else "ข้อมูลที่ค้นพบจากคลังความรู้ กฟผ.:")
             for r in kb["results"][:3]:
@@ -505,6 +652,7 @@ def _run_local_grounded_agent(db: Session, user: User, message: str, last_scan: 
     return {
         "reply": "\n".join(parts),
         "provider": "local_grounded_agent",
+        "sufficient": sufficient and bool(parts),
         "tools_used": [{"tool": t["tool"], "args": t["args"]} for t in tools_log],
         "citations": citations,
         "suggested_actions": [
@@ -528,104 +676,136 @@ def _to_openai_tools() -> list[dict]:
 
 async def run_ai_agent(db: Session, user: User, message: str, last_scan: Optional[dict] = None) -> dict:
     """Execute Tool-Calling AI Agent via Gemini, OpenAI-compatible API, or Local Grounded Agent."""
+    local = _run_local_grounded_agent(db, user, message, last_scan=last_scan)
     provider = active_ai_provider()
-    if provider == "local":
-        return _run_local_grounded_agent(db, user, message, last_scan=last_scan)
+    if local.pop("sufficient") or provider == "local":
+        return local
 
     tools_log: list[dict] = []
-    context_note = f"ผู้ใช้งานชื่อ '{user.display_name}' (user_id={user.id})"
-    if last_scan:
-        context_note += f"\nข้อมูลภาพสแกนล่าสุดของผู้ใช้: {json.dumps(last_scan, ensure_ascii=False)}"
+    context_note = "คลังความรู้ในเว็บมีข้อมูลไม่พอ กรุณาระบุข้อจำกัดหากไม่แน่ใจ"
+    if last_scan and any(k in message for k in ("ที่ถ่าย", "ที่ฉันถ่าย", "สแกนล่าสุด")):
+        summary = {k: last_scan[k] for k in ("appliance_type", "watt", "annual") if k in last_scan}
+        context_note += f"\nข้อมูลภาพสแกนล่าสุดของผู้ใช้: {json.dumps(summary, ensure_ascii=False)}"
 
     try:
-        async with httpx.AsyncClient(timeout=35.0) as client:
-            if provider == "gemini":
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
-                contents: list[dict] = [
-                    {"role": "user", "parts": [{"text": f"{context_note}\n\nคำถามผู้ใช้: {message}"}]}
-                ]
-                for _step in range(4):
-                    payload = {
-                        "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT_TH}]},
-                        "contents": contents,
-                        "tools": _to_gemini_tools(),
-                        "generationConfig": {"temperature": 0.2},
+        if provider == "gemini":
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
+            contents: list[dict] = [
+                {"role": "user", "parts": [{"text": f"{context_note}\n\nคำถามผู้ใช้: {message}"}]}
+            ]
+            for _step in range(4):
+                payload = {
+                    "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT_TH}]},
+                    "contents": contents,
+                    "tools": _to_gemini_tools(),
+                    "generationConfig": {"temperature": 0.2},
+                }
+                r = await _post_with_retry(
+                    url,
+                    headers={"x-goog-api-key": GEMINI_API_KEY},
+                    payload=payload,
+                    timeout=35.0,
+                )
+                body = r.json()
+                parts = _extract_gemini_parts(body)
+                if not parts:
+                    logger.warning("Gemini chat returned no content parts")
+                    break
+                cand = body["candidates"][0]["content"]
+                fn_calls = [p["functionCall"] for p in parts if isinstance(p.get("functionCall"), dict)]
+                if not fn_calls:
+                    reply_text = "".join(
+                        p["text"]
+                        for p in parts
+                        if not p.get("thought") and isinstance(p.get("text"), str)
+                    ).strip()
+                    return {
+                        "reply": reply_text or "ไม่สามารถสร้างคำตอบได้ในขณะนี้",
+                        "provider": f"gemini:{GEMINI_MODEL}",
+                        "tools_used": [{"tool": t["tool"], "args": t["args"]} for t in tools_log],
+                        "citations": _collect_citations_from_tools(tools_log),
+                        "suggested_actions": [
+                            {"label": "ดูภารกิจวันนี้", "route": "quests"},
+                            {"label": "สแกนฉลากเบอร์ 5", "route": "scanner"},
+                        ],
                     }
-                    r = await client.post(url, params={"key": GEMINI_API_KEY}, json=payload)
-                    r.raise_for_status()
-                    cand = r.json()["candidates"][0]["content"]
-                    parts = cand.get("parts", [])
-                    fn_calls = [p["functionCall"] for p in parts if "functionCall" in p]
-                    if not fn_calls:
-                        reply_text = "".join(p.get("text", "") for p in parts).strip()
-                        return {
-                            "reply": reply_text or "ไม่สามารถสร้างคำตอบได้ในขณะนี้",
-                            "provider": f"gemini:{GEMINI_MODEL}",
-                            "tools_used": [{"tool": t["tool"], "args": t["args"]} for t in tools_log],
-                            "citations": _collect_citations_from_tools(tools_log),
-                            "suggested_actions": [
-                                {"label": "ดูภารกิจวันนี้", "route": "quests"},
-                                {"label": "สแกนฉลากเบอร์ 5", "route": "scanner"},
-                            ],
-                        }
-                    contents.append(cand)
-                    resp_parts = []
-                    for fc in fn_calls:
-                        name = fc["name"]
-                        args = fc.get("args") or {}
-                        res = execute_tool(db, user.id, name, args)
-                        tools_log.append({"tool": name, "args": args, "result": res})
-                        resp_parts.append({"functionResponse": {"name": name, "response": {"content": res}}})
-                    contents.append({"role": "user", "parts": resp_parts})
+                contents.append(cand)
+                resp_parts = []
+                for fc in fn_calls:
+                    name = fc.get("name") or ""
+                    args = fc.get("args") if isinstance(fc.get("args"), dict) else {}
+                    res = execute_tool(db, user.id, name, args)
+                    tools_log.append({"tool": name, "args": args, "result": res})
+                    resp_parts.append({"functionResponse": {"name": name, "response": {"content": res}}})
+                contents.append({"role": "user", "parts": resp_parts})
 
-            elif provider == "openai":
-                messages: list[dict] = [
-                    {"role": "system", "content": SYSTEM_PROMPT_TH + "\n" + context_note},
-                    {"role": "user", "content": message},
-                ]
-                for _step in range(4):
-                    payload = {
-                        "model": OPENAI_MODEL,
-                        "temperature": 0.2,
-                        "messages": messages,
-                        "tools": _to_openai_tools(),
+        elif provider == "openai":
+            messages: list[dict] = [
+                {"role": "system", "content": SYSTEM_PROMPT_TH + "\n" + context_note},
+                {"role": "user", "content": message},
+            ]
+            for _step in range(4):
+                payload = {
+                    "model": OPENAI_MODEL,
+                    "temperature": 0.2,
+                    "messages": messages,
+                    "tools": _to_openai_tools(),
+                }
+                r = await _post_with_retry(
+                    f"{OPENAI_BASE_URL}/chat/completions",
+                    headers={"Authorization": f"Bearer {OPENAI_API_KEY}"},
+                    payload=payload,
+                    timeout=35.0,
+                )
+                body = r.json()
+                choices = body.get("choices")
+                if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+                    logger.warning("OpenAI chat returned empty choices")
+                    break
+                msg_obj = choices[0].get("message")
+                if not isinstance(msg_obj, dict):
+                    logger.warning("OpenAI chat returned missing message object")
+                    break
+                tcalls = msg_obj.get("tool_calls") or []
+                if not tcalls:
+                    reply_text = _extract_openai_text(body)
+                    return {
+                        "reply": reply_text or "ไม่สามารถสร้างคำตอบได้ในขณะนี้",
+                        "provider": f"openai:{OPENAI_MODEL}",
+                        "tools_used": [{"tool": t["tool"], "args": t["args"]} for t in tools_log],
+                        "citations": _collect_citations_from_tools(tools_log),
+                        "suggested_actions": [
+                            {"label": "ดูภารกิจวันนี้", "route": "quests"},
+                            {"label": "สแกนฉลากเบอร์ 5", "route": "scanner"},
+                        ],
                     }
-                    r = await client.post(
-                        f"{OPENAI_BASE_URL}/chat/completions",
-                        headers={"Authorization": f"Bearer {OPENAI_API_KEY}"},
-                        json=payload,
-                    )
-                    r.raise_for_status()
-                    msg_obj = r.json()["choices"][0]["message"]
-                    tcalls = msg_obj.get("tool_calls") or []
-                    if not tcalls:
-                        return {
-                            "reply": (msg_obj.get("content") or "").strip(),
-                            "provider": f"openai:{OPENAI_MODEL}",
-                            "tools_used": [{"tool": t["tool"], "args": t["args"]} for t in tools_log],
-                            "citations": _collect_citations_from_tools(tools_log),
-                            "suggested_actions": [
-                                {"label": "ดูภารกิจวันนี้", "route": "quests"},
-                                {"label": "สแกนฉลากเบอร์ 5", "route": "scanner"},
-                            ],
+                messages.append(msg_obj)
+                for tc in tcalls:
+                    fn = tc.get("function") if isinstance(tc, dict) else None
+                    if not isinstance(fn, dict) or not fn.get("name"):
+                        continue
+                    name = fn["name"]
+                    raw_args = fn.get("arguments") or "{}"
+                    try:
+                        args = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
+                        if not isinstance(args, dict):
+                            args = {}
+                    except json.JSONDecodeError:
+                        args = {}
+                    res = execute_tool(db, user.id, name, args)
+                    tools_log.append({"tool": name, "args": args, "result": res})
+                    messages.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": tc.get("id", ""),
+                            "content": json.dumps(res, ensure_ascii=False),
                         }
-                    messages.append(msg_obj)
-                    for tc in tcalls:
-                        name = tc["function"]["name"]
-                        args = json.loads(tc["function"].get("arguments") or "{}")
-                        res = execute_tool(db, user.id, name, args)
-                        tools_log.append({"tool": name, "args": args, "result": res})
-                        messages.append(
-                            {
-                                "role": "tool",
-                                "tool_call_id": tc["id"],
-                                "content": json.dumps(res, ensure_ascii=False),
-                            }
-                        )
-    except Exception:
+                    )
+    except Exception as exc:
+        logger.warning("AI agent (%s) failed, falling back to local agent: %s: %s", provider, type(exc).__name__, exc)
         # Graceful transparent fallback to local grounded agent using SQLite tools
-        fallback = _run_local_grounded_agent(db, user, message, last_scan=last_scan)
+        fallback = local
         fallback["provider"] = "local_grounded_fallback"
         return fallback
 
-    return _run_local_grounded_agent(db, user, message, last_scan=last_scan)
+    return local

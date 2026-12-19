@@ -1,19 +1,27 @@
 """User-owned inventory, deterministic planning and seven daily check-ins."""
+import copy
 import json
+import logging
 import math
 import secrets
+import threading
 from datetime import date, timedelta
 
 from fastapi import HTTPException
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm.exc import StaleDataError
+
+logger = logging.getLogger("ecoquest.room")
+_catalog_cache: dict[tuple[str, int, int], dict] = {}
+_catalog_cache_lock = threading.Lock()
 
 from backend.agent_tools import search_egat_knowledge
 from backend.anti_cheat import award_xp
 from backend.calculator import get_energy_constants
 from backend.config import compute_level, today_bangkok_str
 from backend.csv_importer import ECODEX_CATEGORIES
-from backend.models import RoomState, User, ImpactRecord, EgatCarbonFactor, EgatAppliance
+from backend.models import RoomState, User, UserAppliance, ImpactRecord, EgatCarbonFactor, EgatAppliance
 
 CATEGORIES = {row[1]: row[-1] for row in ECODEX_CATEGORIES if row[0] != "energy-window"}
 CONTINUOUS = {"ตู้เย็น", "ตู้แช่เย็นแสดงสินค้า"}
@@ -25,6 +33,7 @@ class Device(BaseModel):
     id: str = Field(max_length=80, min_length=1)
     kind: str = Field(max_length=80)
     name: str = Field(max_length=100)
+    peer: str = Field(default="", max_length=240)
     source: str = Field(max_length=160)
     mode: str = Field(pattern="^(hours|annual|cycle)$")
     power: float = Field(gt=0, le=100000)
@@ -58,23 +67,65 @@ class Action(BaseModel):
 
 
 def catalog(db):
+    bind = db.get_bind()
+    key = (
+        str(bind.url) if bind is not None else "",
+        db.query(EgatCarbonFactor.id).count(),
+        db.query(EgatAppliance.id).count(),
+    )
+    with _catalog_cache_lock:
+        cached = _catalog_cache.get(key)
+        if cached is not None:
+            return copy.deepcopy(cached)
     constants = get_energy_constants(db)
     refs = {k: [] for k in CATEGORIES}
     alternatives = {k: [] for k in CATEGORIES}
     for r in db.query(EgatCarbonFactor).filter_by(factor_type="electricity").all():
-        for kind, key in CATEGORIES.items():
-            if r.item_th == key and r.watt:
+        for kind, cat_key in CATEGORIES.items():
+            if r.item_th == cat_key and r.watt and "ไม่ระบุชนิด" not in r.option:
                 refs[kind].append(dict(label=r.option, watt=r.watt, annual=r.kwh_per_year))
     for a in db.query(EgatAppliance).filter(EgatAppliance.label5_alternative.isnot(None)).all():
-        for kind, key in CATEGORIES.items():
-            if key == a.appliance_th and a.label5_alternative and a.kwh_per_year_saving:
+        for kind, cat_key in CATEGORIES.items():
+            if cat_key == a.appliance_th and a.label5_alternative and a.kwh_per_year_saving:
                 alternatives[kind].append(dict(model=a.label5_alternative, option=a.option,
                     now=a.kwh_per_year_now, saving=a.kwh_per_year_saving, qty=a.quantity))
-    return dict(refs=refs, alternatives=alternatives, rate=constants.reference_price, factor=constants.emission_factor)
+    out = dict(refs=refs, alternatives=alternatives, rate=constants.reference_price, factor=constants.emission_factor)
+    with _catalog_cache_lock:
+        _catalog_cache.clear()
+        _catalog_cache[key] = out
+    return copy.deepcopy(out)
 
 
-def inventory(row):
-    return [Device(**item) for item in json.loads(row.data)] if row else []
+def _parse_plan(raw) -> dict | None:
+    if not raw:
+        return None
+    try:
+        parsed = json.loads(raw)
+        return parsed if isinstance(parsed, dict) and isinstance(parsed.get("days"), list) else None
+    except (ValueError, TypeError):
+        logger.warning("Corrupted room plan JSON detected; ignoring")
+        return None
+
+
+def inventory(row) -> list[Device]:
+    if not row or not row.data:
+        return []
+    try:
+        raw_items = json.loads(row.data)
+    except (ValueError, TypeError):
+        logger.warning("Corrupted room inventory JSON for user_id=%s", getattr(row, "user_id", None))
+        return []
+    if not isinstance(raw_items, list):
+        return []
+    devices: list[Device] = []
+    for item in raw_items:
+        if not isinstance(item, dict):
+            continue
+        try:
+            devices.append(Device(**item))
+        except ValidationError:
+            logger.warning("Skipping invalid room device item for user_id=%s", getattr(row, "user_id", None))
+    return devices
 
 
 def propose(db, items, target, selected="", reduction=None):
@@ -110,9 +161,14 @@ def state(db, user, row):
     team = []
     if row and row.team:
         for member, u in db.query(RoomState, User).join(User, User.id == RoomState.user_id).filter(RoomState.team == row.team):
-            days = len(json.loads(member.plan)["days"]) if member.plan else 0
+            member_plan = _parse_plan(member.plan)
+            days = len(member_plan["days"]) if member_plan else 0
             team.append(dict(name=u.display_name, xp=u.total_xp, days=days))
-    return dict(items=[d.model_dump() for d in inventory(row)], plan=json.loads(row.plan) if row and row.plan else None,
+    items = inventory(row)
+    have = {d.kind for d in items}
+    owned = {a for a, in db.query(UserAppliance.appliance_th).filter_by(user_id=user.id)}
+    todo = [kind for kind, key in CATEGORIES.items() if kind not in have and (kind in owned or key in owned)]
+    return dict(items=[d.model_dump() for d in items], todo=todo, plan=_parse_plan(row.plan) if row else None,
                 today=today_bangkok_str(), version=row.version if row else 0, xp=user.total_xp,
                 code=row.team if row else None, members=sorted(team, key=lambda m: -m["xp"]),
                 outfit=row.outfit if row else "classic", level=compute_level(user.total_xp)["level"], outfits=OUTFITS)
@@ -123,6 +179,9 @@ def change(db, user, req):
     if req.version != (row.version if row else 0):
         raise HTTPException(409, "มีข้อมูลใหม่ กรุณาโหลดหน้าอีกครั้ง")
     items = inventory(row)
+    # Preview is read-only; never attach an uncommitted RoomState row to the DB session.
+    if req.action == "preview":
+        return propose(db, items, req.target, req.id, req.reduction)
     today = today_bangkok_str()
     if not row:
         row = RoomState(user_id=user.id, data="[]")
@@ -138,18 +197,20 @@ def change(db, user, req):
         if len(items) > 100:
             raise HTTPException(422, "รองรับสูงสุด 100 รายการ")
         row.data = json.dumps([d.model_dump() for d in items], ensure_ascii=False)
-    elif req.action in ("preview", "start"):
+    elif req.action == "start":
         plan = propose(db, items, req.target, req.id, req.reduction)
-        if req.action == "preview":
-            return plan
-        if row.plan and len(json.loads(row.plan)["days"]) < 7:
+        existing_plan = _parse_plan(row.plan)
+        if existing_plan and len(existing_plan["days"]) < 7:
             raise HTTPException(409, "มีแผนที่กำลังทำอยู่ กรุณาจบหรือยกเลิกก่อน")
         plan["start"] = today
         row.plan = json.dumps(plan, ensure_ascii=False)
     elif req.action == "cancel":
         row.plan = None
-    elif req.action == "check" and row.plan:
-        plan = json.loads(row.plan)
+    elif req.action == "check" and _parse_plan(row.plan):
+        plan = _parse_plan(row.plan)
+        # Commits when it creates a row, so it has to run before any other change here.
+        from backend.mission_service import get_or_create_streak, update_streak_on_activity
+        get_or_create_streak(db, user.id)
         days = plan["days"]
         if today in days or len(days) >= 7:
             raise HTTPException(409, "บันทึกวันนี้แล้ว")
@@ -157,7 +218,12 @@ def change(db, user, req):
         if not ok:
             raise HTTPException(409, "บันทึกวันนี้แล้ว")
         days.append(today)
-        if len(days) == 7 and date.fromisoformat(today)-date.fromisoformat(days[0]) == timedelta(days=6):
+        update_streak_on_activity(db, user.id)
+        try:
+            first_day = min(date.fromisoformat(d) for d in days)
+        except ValueError:
+            first_day = None
+        if len(days) == 7 and first_day is not None and date.fromisoformat(today) - first_day == timedelta(days=6):
             award_xp(db, user, 100, "ROOM", "ต่อเนื่อง 7 วัน", f"room-week-{user.id}-{today}")
         for i, step in enumerate(plan["steps"]):
             kwh = step["kwh"]/30
@@ -168,8 +234,11 @@ def change(db, user, req):
         row.plan = json.dumps(plan, ensure_ascii=False)
     elif req.action == "createTeam":
         row.team = secrets.token_hex(6).upper()
-    elif req.action == "join" and req.code and db.query(RoomState).filter_by(team=req.code).first():
-        row.team = req.code
+    elif req.action == "join":
+        team_code = (req.code or "").strip().upper()
+        if not team_code or not db.query(RoomState).filter_by(team=team_code).first():
+            raise HTTPException(422, "ไม่พบรหัสทีมนี้ กรุณาตรวจสอบรหัสอีกครั้ง")
+        row.team = team_code
     elif req.action == "leave":
         row.team = None
     elif req.action == "outfit" and OUTFITS.get(req.code, 999999) <= compute_level(user.total_xp)["level"]:
@@ -178,7 +247,7 @@ def change(db, user, req):
         raise HTTPException(422, "ตรวจสอบรหัสหรือสถานะภารกิจอีกครั้ง")
     try:
         db.commit()
-    except StaleDataError:
+    except (StaleDataError, IntegrityError):
         db.rollback()
         raise HTTPException(409, "ข้อมูลเปลี่ยนแล้ว กรุณาโหลดใหม่")
     return state(db, user, row)

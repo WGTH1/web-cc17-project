@@ -95,7 +95,7 @@ def calculate_usage_and_impact(
         "emission_unit": consts.emission_unit,
         "reference_price": consts.reference_price,
         "price_unit": consts.price_unit,
-        "formula": "energy_kwh = watt × hours × quantity / 1000",
+        "formula": "วัตต์ × ชั่วโมง × จำนวนเครื่อง ÷ 1000 = หน่วย (kWh)",
         "source_file": consts.source_file,
         "source_detail": f"{consts.emission_source} = {consts.emission_factor} {consts.emission_unit}, {consts.price_source} = {consts.reference_price} {consts.price_unit}",
     }

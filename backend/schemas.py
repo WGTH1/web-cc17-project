@@ -2,7 +2,12 @@
 from __future__ import annotations
 
 from typing import Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel as PydanticModel, ConfigDict, Field
+
+
+class BaseModel(PydanticModel):
+    """Reject infinite numbers and whitespace-only text everywhere."""
+    model_config = ConfigDict(allow_inf_nan=False, str_strip_whitespace=True)
 
 
 class SessionInitRequest(BaseModel):
@@ -56,24 +61,24 @@ class ScanConfirmRequest(BaseModel):
 
 class CalculatorRequest(BaseModel):
     mode: str = Field(..., description="usage | reduction | bill | recycling")
-    watt: Optional[float] = Field(default=None, ge=0)
-    hours: Optional[float] = Field(default=None, ge=0)
-    hours_reduced: Optional[float] = Field(default=None, ge=0)
-    quantity: Optional[float] = Field(default=1.0, ge=0)
+    watt: Optional[float] = Field(default=None, ge=0, le=25000)
+    hours: Optional[float] = Field(default=None, ge=0, le=24)
+    hours_reduced: Optional[float] = Field(default=None, ge=0, le=24)
+    quantity: Optional[float] = Field(default=1.0, ge=0, le=1000)
     days: Optional[int] = Field(default=1, ge=1, le=3660)
-    previous_kwh: Optional[float] = Field(default=None, ge=0)
+    previous_kwh: Optional[float] = Field(default=None, ge=0, le=1000000)
     previous_days: Optional[int] = Field(default=30, ge=1, le=366)
-    current_kwh: Optional[float] = Field(default=None, ge=0)
+    current_kwh: Optional[float] = Field(default=None, ge=0, le=1000000)
     current_days: Optional[int] = Field(default=30, ge=1, le=366)
     recycling_item: Optional[str] = None
-    kg_amount: Optional[float] = Field(default=None, ge=0)
+    kg_amount: Optional[float] = Field(default=None, ge=0, le=100000)
 
 
 class EnergyRecordRequest(BaseModel):
-    period_label: str = Field(..., pattern=r"^\d{4}-\d{2}$")
+    period_label: str = Field(..., pattern=r"^20\d{2}-(0[1-9]|1[0-2])$")
     input_method: str = Field(..., description="manual | meter_photo | bill_upload")
-    previous_reading: Optional[float] = Field(default=None, ge=0)
-    current_reading: Optional[float] = Field(default=None, ge=0)
+    previous_reading: Optional[float] = Field(default=None, ge=0, le=10000000)
+    current_reading: Optional[float] = Field(default=None, ge=0, le=10000000)
     kwh_used: float = Field(..., ge=0, le=50000)
     days_in_period: int = Field(default=30, ge=1, le=62)
     confirmed_by_user: bool = True

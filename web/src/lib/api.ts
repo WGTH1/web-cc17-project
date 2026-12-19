@@ -71,9 +71,9 @@ function extractErrorDetail(data: unknown, status: number): string {
     }
   }
   if (status === 404 && !raw) {
-    return "ยังไม่พบ FastAPI Backend บนเซิร์ฟเวอร์นี้ (404) — หากเปิดบน Vercel กรุณา Deploy โปรเจกต์ Backend แล้วตั้งค่า FASTAPI_URL ใน Environment Variables แล้ว Redeploy";
+    return "เซิร์ฟเวอร์ข้อมูลยังไม่พร้อม ลองใหม่อีกครั้งในอีกสักครู่";
   }
-  return `เกิดข้อผิดพลาด (${status})`;
+  return status >= 500 ? "เซิร์ฟเวอร์ขัดข้อง ลองใหม่อีกครั้งในอีกสักครู่" : `ทำรายการไม่สำเร็จ (${status})`;
 }
 
 async function refreshSessionToken(staleToken: string | null): Promise<string | null> {
@@ -121,7 +121,10 @@ export async function apiRequest<T>(
     headers.set("Content-Type", "application/json");
   }
 
-  const res = await fetch(path, { cache: "no-store", ...options, headers });
+  const res = await fetch(path, { cache: "no-store", ...options, headers }).catch((e) => {
+    if ((e as Error).name === "AbortError") throw e;
+    throw new Error("ติดต่อเซิร์ฟเวอร์ไม่ได้ ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่");
+  });
   if (res.status === 401 && !_retried401 && !_skipAutoRefresh && path !== "/api/auth/session") {
     // Only clear storage if it still holds the exact stale token we sent
     if (getToken() === tokenUsed) clearToken();
@@ -196,7 +199,7 @@ export const ecoApi = {
     apiRequest<{
       already_submitted?: boolean;
       is_correct: boolean;
-      correct_index: number;
+      correct_index: number | null; // hidden until the answer is right
       explanation_th: string;
       source_title: string;
       source_url: string;
@@ -206,9 +209,10 @@ export const ecoApi = {
       total_xp?: number;
       message: string;
     }>(`/api/missions/${id}/quiz`, { method: "POST", body: JSON.stringify(payload) }),
-  analyzeScan: (file: File, mode: "device" | "label") => {
+  analyzeScan: (file: File, mode: "device" | "label", local:object) => {
     const fd = new FormData();
     fd.append("file", file);
+    fd.append("local_label",JSON.stringify(local));
     return apiRequest<ScanAnalyzeResponse>(`/api/scanner/analyze?mode=${mode}`, { method: "POST", body: fd });
   },
   confirmScan: (payload: Record<string, unknown>) =>
@@ -239,10 +243,11 @@ export const ecoApi = {
   getImpactDashboard: () => apiRequest<ImpactDashboardResponse>("/api/impact/dashboard"),
   calculateImpact: (payload: Record<string, unknown>) =>
     apiRequest<Record<string, unknown>>("/api/impact/calculate", { method: "POST", body: JSON.stringify(payload) }),
-  ocrEnergyBill: (file: File) => {
+  ocrEnergyBill: (file: File, units:number|null) => {
     const fd = new FormData();
     fd.append("file", file);
-    return apiRequest<{ ocr: Record<string, unknown>; image_sha256: string; privacy_note: string }>("/api/energy/ocr", {
+    if(units!==null)fd.append("local_kwh",String(units));
+    return apiRequest<{ ocr: Record<string, unknown>; image_sha256: string; privacy_note: string; server_can_read: boolean }>("/api/energy/ocr", {
       method: "POST",
       body: fd,
     });

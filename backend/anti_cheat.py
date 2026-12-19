@@ -129,8 +129,11 @@ def award_xp(
         with db.begin_nested():
             db.add(tx)
             db.flush()
-        user.total_xp = int(user.total_xp or 0) + int(amount)
-        db.flush()
+        # Increment in SQL so that two requests at once cannot overwrite each other's XP.
+        db.query(User).filter(User.id == user.id).update(
+            {User.total_xp: User.total_xp + int(amount)}, synchronize_session=False
+        )
+        db.refresh(user, attribute_names=["total_xp"])
         return True, int(amount)
     except IntegrityError:
         return False, 0

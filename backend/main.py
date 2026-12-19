@@ -1,24 +1,29 @@
 """EcoQuest FastAPI Backend — Main Application."""
 from __future__ import annotations
 
+import asyncio
 import re
-from backend import room
+from backend import room, local_analysis
 import hashlib
 import io
 import json
+import logging
 import secrets
 import threading
 from contextlib import asynccontextmanager
 from typing import Optional
 
-from fastapi import Body, Depends, FastAPI, File, Header, HTTPException, Query, UploadFile
+from fastapi import Form, Body, Depends, FastAPI, File, Header, HTTPException, Query, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from PIL import Image, UnidentifiedImageError
-from sqlalchemy import func
+from fastapi.responses import JSONResponse
+from PIL import Image
+from sqlalchemy import func, text
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from backend.agent_tools import search_appliance_database, search_egat_knowledge
-from backend.ai_service import analyze_appliance_vision, analyze_bill_ocr, run_ai_agent
+from backend.ai_service import analyze_appliance_vision, analyze_bill_ocr, close_http_client, run_ai_agent
 from backend.anti_cheat import (
     award_xp,
     check_duplicate_image,
@@ -35,6 +40,7 @@ from backend.calculator import (
     get_energy_constants,
 )
 from backend.config import (
+    CORS_ORIGINS,
     DAILY_GOAL_BONUS_XP,
     DAILY_GOAL_TARGET,
     DAILY_MISSION_POOL_SIZE,
@@ -119,10 +125,16 @@ def _ensure_db_ready() -> None:
         _db_ready = True
 
 
+logger = logging.getLogger("ecoquest.api")
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     _ensure_db_ready()
-    yield
+    try:
+        yield
+    finally:
+        await close_http_client()
 
 
 app = FastAPI(
@@ -134,18 +146,54 @@ app = FastAPI(
 
 
 @app.middleware("http")
-async def _vercel_lazy_db_init(request, call_next):
-    if IS_VERCEL and not _db_ready and request.url.path.startswith("/api/"):
+async def _lazy_db_init(request, call_next):
+    if not _db_ready and request.url.path.startswith("/api/"):
         _ensure_db_ready()
     return await call_next(request)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=CORS_ORIGINS,
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(OperationalError)
+async def _database_busy(request, exc: OperationalError):
+    logger.warning("Database OperationalError on %s %s: %s", request.method, request.url.path, exc)
+    return JSONResponse({"detail": "ระบบกำลังบันทึกข้อมูลอื่นอยู่ กรุณาลองอีกครั้ง"}, status_code=503)
+
+
+def _format_bound(value) -> Optional[str]:
+    if isinstance(value, (int, float)):
+        return f"{value:g}"
+    return str(value) if value is not None else None
+
+
+@app.exception_handler(RequestValidationError)
+async def _invalid_input(_request, exc: RequestValidationError):
+    """Thai messages, and never echo the input: JSON cannot carry an infinite number back."""
+    errors = []
+    for e in exc.errors():
+        ctx, kind = e.get("ctx") or {}, e["type"]
+        if kind in ("less_than_equal", "less_than"):
+            bound = _format_bound(ctx.get("le", ctx.get("lt")))
+            msg = f"ต้องไม่เกิน {bound}" if bound is not None else "ค่าสูงเกินที่กำหนด"
+        elif kind in ("greater_than_equal", "greater_than"):
+            bound = _format_bound(ctx.get("ge", ctx.get("gt")))
+            prefix = "มากกว่า" if kind == "greater_than" else "ไม่น้อยกว่า"
+            msg = f"ต้อง{prefix} {bound}" if bound is not None else "ค่าต่ำเกินที่กำหนด"
+        elif kind in ("missing", "string_too_short"):
+            msg = "กรุณากรอกข้อมูล"
+        elif kind == "string_too_long":
+            max_len = ctx.get("max_length")
+            msg = f"ยาวเกิน {max_len} ตัวอักษร" if max_len is not None else "ข้อความยาวเกินกำหนด"
+        else:
+            msg = "รูปแบบไม่ถูกต้อง"
+        errors.append({"type": kind, "loc": list(e["loc"]), "msg": msg})
+    return JSONResponse({"detail": errors}, status_code=422)
 
 
 def _extract_token(
@@ -177,7 +225,9 @@ def _validate_image_bytes(image_bytes: bytes) -> None:
     try:
         with Image.open(io.BytesIO(image_bytes)) as img:
             img.verify()
-    except (UnidentifiedImageError, OSError, ValueError):
+        with Image.open(io.BytesIO(image_bytes)) as img:
+            img.load()  # verify() accepts truncated files
+    except Exception:  # PIL raises many types here, SyntaxError and DecompressionBombError included
         raise HTTPException(status_code=400, detail="ไฟล์รูปภาพไม่ถูกต้องหรือเสียหาย กรุณาอัปโหลด JPG, PNG หรือ WEBP")
 
 
@@ -313,7 +363,8 @@ def api_meta_status(db: Session = Depends(get_db)):
         "event": "Click Camp 17 Mini Hackathon (กฟผ.)",
         "today_bangkok": today_bangkok_str(),
         "ai_provider_mode": active_ai_provider(),
-        "vision_api_ready": active_ai_provider() in ("gemini", "openai"),
+        "vision_provider_mode": active_ai_provider("vision"),
+        "vision_api_ready": active_ai_provider("vision") in ("gemini", "openai"),
         "database_counts": {
             "egat_knowledge_total": db.query(EgatKnowledge).count(),
             "egat_knowledge_idea1": db.query(EgatKnowledge).filter(EgatKnowledge.source_file == "idea1-energy-saving-assistant.csv").count(),
@@ -585,7 +636,7 @@ def api_complete_mission(
     if dm_check.mission.verification_method == "quiz":
         raise HTTPException(status_code=400, detail="ภารกิจนี้ต้องตอบควิซให้ถูกต้องก่อนรับ XP")
     if dm_check.mission.verification_method == "scan":
-        raise HTTPException(status_code=400, detail="ภารกิจนี้ต้องสแกนฉลากหรืออุปกรณ์ผ่าน AI Scanner")
+        raise HTTPException(status_code=400, detail="ภารกิจนี้ต้องสแกนฉลากหรืออุปกรณ์จากหน้าสแกน")
 
     ev = req.evidence_level if req.evidence_level in ("SELF_REPORTED", "PHOTO_SUPPORTED") else "SELF_REPORTED"
     try:
@@ -631,6 +682,7 @@ def api_submit_quiz(
 
 @app.post("/api/scanner/analyze")
 async def api_scanner_analyze(
+    local_label: str = Form(default='', max_length=1024),
     mode: str = Query("device", pattern="^(label|device)$"),
     file: UploadFile = File(...),
     user: User = Depends(get_current_user),
@@ -652,14 +704,14 @@ async def api_scanner_analyze(
     mime = file.content_type or "image/jpeg"
     if not mime.startswith("image/"):
         raise HTTPException(status_code=400, detail="กรุณาอัปโหลดไฟล์รูปภาพเท่านั้น (JPG, PNG, WEBP)")
-    _validate_image_bytes(image_bytes)
+    await asyncio.to_thread(_validate_image_bytes, image_bytes)
 
     goal = get_or_create_daily_goal(db, user.id)
     sha256 = compute_sha256(image_bytes)
-    phash = compute_dhash(image_bytes)
+    phash = await asyncio.to_thread(compute_dhash, image_bytes)
     dup_info = check_duplicate_image(db, user.id, sha256, phash, purpose="appliance")
 
-    vision = await analyze_appliance_vision(image_bytes, mime_type=mime, mode=mode)
+    vision = await local_analysis.identify(db, image_bytes, mime, mode, local_label, analyze_appliance_vision)
 
     # DB lookup strictly checks exact brand/model vs category-only
     matched_prod, verify_status = _match_ecodex_product(
@@ -779,6 +831,7 @@ def api_scanner_confirm(
 
     # Server-side duplicate verification (never rely blindly on client boolean)
     server_dup = False
+    latest_ev = None
     if req.image_sha256:
         latest_ev = (
             db.query(ScanEvent)
@@ -800,13 +853,15 @@ def api_scanner_confirm(
         ):
             server_dup = True
     is_dup = bool(req.is_duplicate_image or server_dup)
+    # XP needs a photo that this user really scanned; the entry itself may be saved without one.
+    no_xp = is_dup or latest_ev is None
 
     xp_awarded = 0
     is_new_discovery = False
     if not already_discovered:
         # Enforce daily discovery XP cap (10 XP/day) and duplicate image anti-cheat
         rem = remaining_discovery_xp(goal)
-        grant = 0 if is_dup else min(10, rem)
+        grant = 0 if no_xp else min(10, rem)
         col = ProductCollection(
             user_id=user.id,
             product_id=matched_prod.id,
@@ -821,26 +876,39 @@ def api_scanner_confirm(
             xp_awarded=0,
             image_sha256=req.image_sha256,
         )
-        db.add(col)
-        db.flush()
-        is_new_discovery = True
-
-        if grant > 0:
-            ok, xp_awarded = award_xp(
-                db=db,
-                user=user,
-                amount=grant,
-                source_type="ecodex_discovery",
-                source_id=str(matched_prod.id),
-                description=f"ค้นพบรายการใหม่ใน EcoDex: {matched_prod.category_th}",
-                idempotency_key=f"ecodex:{user.id}:{matched_prod.id}",
-                evidence_level="DISCOVERED",
+        try:
+            with db.begin_nested():
+                db.add(col)
+                db.flush()
+            is_new_discovery = True
+        except IntegrityError:
+            existing_col = (
+                db.query(ProductCollection)
+                .filter(ProductCollection.user_id == user.id, ProductCollection.product_id == matched_prod.id)
+                .first()
             )
-            col.xp_awarded = xp_awarded
-            goal.discovery_xp_earned += xp_awarded
+            if existing_col is None:
+                raise
+            col = existing_col
+            is_new_discovery = False
 
-        update_streak_on_activity(db, user.id)
-        db.commit()
+        if is_new_discovery:
+            if grant > 0:
+                ok, xp_awarded = award_xp(
+                    db=db,
+                    user=user,
+                    amount=grant,
+                    source_type="ecodex_discovery",
+                    source_id=str(matched_prod.id),
+                    description=f"ค้นพบรายการใหม่ใน EcoDex: {matched_prod.category_th}",
+                    idempotency_key=f"ecodex:{user.id}:{matched_prod.id}",
+                    evidence_level="DISCOVERED",
+                )
+                col.xp_awarded = xp_awarded
+                goal.discovery_xp_earned += xp_awarded
+
+            update_streak_on_activity(db, user.id)
+            db.commit()
     else:
         col = already_discovered
 
@@ -867,7 +935,7 @@ def api_scanner_confirm(
                 image_sha256=req.image_sha256,
                 image_phash=req.image_phash,
                 allow_discovery_zero_xp=True,
-                block_discovery_xp=is_dup,
+                block_discovery_xp=no_xp,
             )
 
     new_achs = check_and_unlock_achievements(db, user)
@@ -1016,6 +1084,7 @@ def api_calculate(req: CalculatorRequest, db: Session = Depends(get_db)):
 
 @app.post("/api/energy/ocr")
 async def api_energy_ocr(
+    local_kwh: Optional[float] = Form(default=None, ge=0, le=1000000),
     file: UploadFile = File(...),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -1031,10 +1100,15 @@ async def api_energy_ocr(
     mime = file.content_type or "image/jpeg"
     if not mime.startswith("image/"):
         raise HTTPException(status_code=400, detail="กรุณาอัปโหลดไฟล์รูปภาพเท่านั้น (JPG, PNG, WEBP)")
-    _validate_image_bytes(image_bytes)
+    await asyncio.to_thread(_validate_image_bytes, image_bytes)
     sha256 = compute_sha256(image_bytes)
-    phash = compute_dhash(image_bytes)
-    ocr = await analyze_bill_ocr(image_bytes, mime_type=mime)
+    phash = await asyncio.to_thread(compute_dhash, image_bytes)
+    if local_kwh is not None:
+        ocr = dict(kwh_used=local_kwh, provider="local_ocr", needs_confirmation=True)
+    else:
+        ocr = await analyze_bill_ocr(image_bytes, mime_type=mime)
+        for key in ("kwh_used", "previous_reading", "current_reading"):
+            ocr[key] = _positive(ocr.get(key))
     db.add(
         ScanEvent(
             user_id=user.id,
@@ -1042,15 +1116,83 @@ async def api_energy_ocr(
             image_phash=phash,
             scan_purpose="bill",
             is_duplicate=False,
-            result_summary="bill_ocr_no_pii",
+            # Numbers only. No name, address or account number is kept.
+            result_summary=json.dumps(
+                {"server": local_kwh is None, "kwh": ocr.get("kwh_used"), "current": ocr.get("current_reading")}
+            ),
         )
     )
     db.commit()
     return {
         "ocr": ocr,
+        "server_can_read": active_ai_provider("vision") != "local",
         "image_sha256": sha256,
         "privacy_note": "ระบบไม่จัดเก็บชื่อจริง ที่อยู่ หรือหมายเลขผู้ใช้ไฟฟ้าบนบิลค่าไฟ",
     }
+
+
+def _server_bill_reading(db: Session, user_id: int, sha256: str) -> dict:
+    """Numbers that the server read from this user's photo. Empty when it read nothing."""
+    events = (
+        db.query(ScanEvent.result_summary)
+        .filter(ScanEvent.user_id == user_id, ScanEvent.image_sha256 == sha256, ScanEvent.scan_purpose == "bill")
+        .order_by(ScanEvent.id.desc())
+    )
+    for (summary,) in events:
+        try:
+            data = json.loads(summary or "{}")
+        except ValueError:  # rows written before readings were stored
+            continue
+        if isinstance(data, dict) and data.get("server"):
+            return data
+    return {}
+
+
+def _positive(value) -> Optional[float]:
+    try:
+        number = float(str(value).replace(",", ""))
+    except ValueError:
+        return None
+    return number if 0 < number < 10_000_000 else None
+
+
+def _month_number(label: str) -> int:
+    return int(label[:4]) * 12 + int(label[5:7])
+
+
+def _recompare_next_record(db: Session, user_id: int, rec: EnergyRecord, consts) -> None:
+    """After an older bill is filled in, compare the following bill with it. XP never changes."""
+    later = (
+        db.query(EnergyRecord)
+        .filter(EnergyRecord.user_id == user_id, EnergyRecord.period_label > rec.period_label)
+        .order_by(EnergyRecord.period_label.asc())
+        .first()
+    )
+    if not later:
+        return
+    res = calculate_bill_comparison(db, rec.kwh_used, rec.days_in_period, later.kwh_used, later.days_in_period)
+    later.reduction_percent = res["reduction_percent"]
+    later.saved_kwh_vs_prev = res["saved_kwh"]
+    later.saved_baht_vs_prev = res["saved_baht"]
+    later.saved_co2_vs_prev = res["saved_carbon_kg"]
+    impact = (
+        db.query(ImpactRecord)
+        .filter_by(user_id=user_id, source_type="energy_record", source_id=str(later.id))
+        .first()
+    )
+    if not impact:
+        impact = ImpactRecord(
+            user_id=user_id, impact_group="METER_BILL", source_type="energy_record", source_id=str(later.id),
+            emission_factor_used=consts.emission_factor, reference_price_used=consts.reference_price,
+            record_date=later.record_date,
+        )
+        db.add(impact)
+    impact.evidence_level = later.evidence_level
+    impact.title = f"เปรียบเทียบรอบบิล {later.period_label} กับ {rec.period_label}"
+    impact.kwh_saved = res["saved_kwh"]
+    impact.baht_saved = res["saved_baht"]
+    impact.co2_kg_saved = res["saved_carbon_kg"]
+    impact.source_note = f"เฉลี่ย {rec.daily_kwh:.2f} -> {later.daily_kwh:.2f} kWh/วัน ({consts.source_file})"
 
 
 @app.post("/api/energy/records")
@@ -1072,8 +1214,34 @@ def api_save_energy_record(
     if existing:
         raise HTTPException(status_code=409, detail=f"คุณบันทึกข้อมูลสำหรับรอบบิล {req.period_label} ไปแล้ว")
 
-    # Prevent reusing the exact same bill/meter photo across multiple billing periods for repeated XP
+    if req.period_label > today_bangkok_str()[:7]:
+        raise HTTPException(status_code=422, detail="ยังบันทึกรอบบิลของเดือนในอนาคตไม่ได้")
+
+    kwh_val = float(req.kwh_used)
+    has_readings = req.previous_reading is not None and req.current_reading is not None
+    if has_readings:
+        metered = req.current_reading - req.previous_reading
+        if metered < 0:
+            raise HTTPException(status_code=400, detail="เลขอ่านครั้งหลังต้องไม่น้อยกว่าเลขอ่านครั้งก่อน")
+        if kwh_val == 0:
+            kwh_val = metered
+        elif abs(kwh_val - metered) > 1:
+            raise HTTPException(status_code=400, detail=f"จำนวนหน่วยไม่ตรงกับเลขมิเตอร์ (ผลต่างคือ {metered:g} หน่วย)")
+        if kwh_val > 50000:
+            raise HTTPException(status_code=400, detail="จำนวนหน่วยต้องไม่เกิน 50,000")
+
+    prev = (
+        db.query(EnergyRecord)
+        .filter(EnergyRecord.user_id == user.id, EnergyRecord.period_label < req.period_label)
+        .order_by(EnergyRecord.period_label.desc())
+        .first()
+    )
+
+    # Photo evidence counts only when the server itself read matching numbers from that photo.
+    # A hash or an on-device OCR number comes from the browser, so it proves nothing.
     duplicate_bill_photo = False
+    evidence = "SELF_REPORTED"
+    can_reward = False
     if req.image_sha256 and req.input_method in ("bill_upload", "meter_photo"):
         duplicate_bill_photo = (
             db.query(EnergyRecord.id)
@@ -1081,35 +1249,26 @@ def api_save_energy_record(
             .first()
             is not None
         )
-
-    # Determine evidence level honestly
-    if req.input_method == "bill_upload" and req.image_sha256 and not duplicate_bill_photo:
-        evidence = "BILL_RECORDED"
-    elif req.input_method == "meter_photo" and req.image_sha256 and not duplicate_bill_photo:
-        evidence = "PHOTO_SUPPORTED"
-    else:
-        evidence = "SELF_REPORTED"
-
-    # Compute kWh from readings if provided and user passed 0
-    kwh_val = float(req.kwh_used)
-    if req.previous_reading is not None and req.current_reading is not None:
-        if req.current_reading < req.previous_reading:
-            raise HTTPException(status_code=400, detail="เลขอ่านครั้งหลังต้องไม่น้อยกว่าเลขอ่านครั้งก่อน")
-        if kwh_val == 0:
-            kwh_val = req.current_reading - req.previous_reading
+        seen = _server_bill_reading(db, user.id, req.image_sha256)
+        kwh_ok = bool(seen.get("kwh")) and abs(seen["kwh"] - kwh_val) <= 1
+        meter_ok = (
+            req.input_method == "meter_photo" and has_readings
+            and bool(seen.get("current")) and abs(seen["current"] - req.current_reading) <= 1
+        )
+        if kwh_val > 0 and not duplicate_bill_photo and (kwh_ok or meter_ok):
+            evidence = "BILL_RECORDED" if req.input_method == "bill_upload" else "PHOTO_SUPPORTED"
+            # One meter photo shows only the end reading; the start has to be last period's end.
+            can_reward = kwh_ok or bool(
+                prev
+                and prev.current_reading is not None
+                and req.previous_reading is not None
+                and abs(prev.current_reading - req.previous_reading) <= 0.5
+            )
 
     consts = get_energy_constants(db)
     daily_kwh = kwh_val / float(req.days_in_period)
     est_bill = kwh_val * consts.reference_price
     carbon_kg = kwh_val * consts.emission_factor
-
-    # Compare with immediately prior period record
-    prev = (
-        db.query(EnergyRecord)
-        .filter(EnergyRecord.user_id == user.id, EnergyRecord.period_label < req.period_label)
-        .order_by(EnergyRecord.period_label.desc())
-        .first()
-    )
 
     reduction_pct = saved_kwh = saved_baht = saved_co2 = None
     reward_tier = None
@@ -1122,9 +1281,9 @@ def api_save_energy_record(
         saved_kwh = cmp_res["saved_kwh"]
         saved_baht = cmp_res["saved_baht"]
         saved_co2 = cmp_res["saved_carbon_kg"]
+        adjacent = _month_number(req.period_label) - _month_number(prev.period_label) == 1
 
-        # Only award Monthly Challenge XP for verified photo/bill evidence (NEVER unconditional reward for self-reported manual entry!)
-        if evidence in ("BILL_RECORDED", "PHOTO_SUPPORTED"):
+        if can_reward and adjacent:
             for threshold, xp_val in MONTHLY_REWARD_TIERS:
                 if reduction_pct >= threshold:
                     reward_tier = int(threshold)
@@ -1134,7 +1293,7 @@ def api_save_energy_record(
                         amount=xp_val,
                         source_type="monthly_reward",
                         source_id=req.period_label,
-                        description=f"รางวัล Monthly Energy Challenge รอบ {req.period_label} ลดใช้ไฟ {reduction_pct:.2f}% (ระดับ {reward_tier}%)",
+                        description=f"ลดใช้ไฟรอบ {req.period_label} ได้ {reduction_pct:.2f}% (ระดับ {reward_tier}%)",
                         idempotency_key=f"monthly_reward:{user.id}:{req.period_label}",
                         evidence_level=evidence,
                     )
@@ -1142,13 +1301,14 @@ def api_save_energy_record(
                         reward_xp = 0
                     break
             if reward_xp > 0:
-                reward_note = f"ลดลง {reduction_pct:.2f}% รับรางวัลระดับ {reward_tier}% (+{reward_xp} XP)!"
+                reward_note = f"ใช้ไฟลดลง {reduction_pct:.2f}% รับ {reward_xp} XP"
         elif reduction_pct >= 5.0:
-            reward_note = (
-                "ตรวจพบรูปภาพบิล/มิเตอร์ซ้ำกับรอบก่อน ระบบบันทึกสถานะ Self Reported และไม่ให้รางวัล Monthly Reward ซ้ำ"
-                if duplicate_bill_photo
-                else "บันทึกสถานะ Self Reported สำเร็จ — การกรอกเองจะยังไม่ได้รับรางวัล Monthly Reward (100–300 XP) จนกว่าจะมีหลักฐานภาพมิเตอร์หรือบิลค่าไฟ"
-            )
+            if duplicate_bill_photo:
+                reward_note = "ภาพนี้เคยใช้กับรอบอื่นแล้ว จึงบันทึกเป็นข้อมูลที่กรอกเองและไม่เพิ่ม XP"
+            elif not adjacent:
+                reward_note = f"เทียบกับรอบ {prev.period_label} ซึ่งไม่ใช่เดือนก่อนหน้าโดยตรง จึงไม่เพิ่ม XP"
+            else:
+                reward_note = "บันทึกแล้ว รับ XP ได้เมื่อระบบอ่านตัวเลขจากภาพบิลหรือมิเตอร์ได้ตรงกับที่บันทึก"
 
     rec = EnergyRecord(
         user_id=user.id,
@@ -1175,7 +1335,12 @@ def api_save_energy_record(
         image_sha256=req.image_sha256,
     )
     db.add(rec)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=f"คุณบันทึกข้อมูลสำหรับรอบบิล {req.period_label} ไปแล้ว")
+    _recompare_next_record(db, user.id, rec, consts)
 
     if saved_kwh is not None:
         db.add(
@@ -1340,10 +1505,10 @@ def api_get_chat_history(user: User = Depends(get_current_user), db: Session = D
     msgs = (
         db.query(ChatMessage)
         .filter(ChatMessage.user_id == user.id)
-        .order_by(ChatMessage.id.asc())
+        .order_by(ChatMessage.id.desc())
         .limit(50)
         .all()
-    )
+    )[::-1]
     return {
         "provider_mode": active_ai_provider(),
         "messages": [
@@ -1372,7 +1537,25 @@ async def api_post_chat(
 
     goal = re.search(r"(\d+(?:\.\d+)?)\s*บาท", req.message)
     items = room.inventory(db.get(room.RoomState, user.id))
-    if items and goal and 0 < float(goal[1]) <= 1000000 and any(k in req.message for k in ("ลด", "ประหยัด")):
+    question = req.message.strip()
+    if not items and any(k in question.lower() for k in ("eco score", "คะแนนประหยัด","ค่าไฟห้อง","ค่าไฟในห้อง","ค่าไฟทั้งห้อง","กินไฟมากที่สุด")):
+        result = dict(reply="ยังไม่มีเครื่องในห้อง ลองสแกนหรือกรอกข้อมูลแล้วบันทึกเข้าห้องก่อนครับ", provider="local", tools_used=[], citations=[])
+    elif items and ("eco score" in question.lower() or "คะแนนประหยัด" in question):
+        ctx = local_analysis.scoring_context(db, user.id)
+        refs = room.catalog(db)["refs"]
+        lines = []
+        for device in items:
+            grade = local_analysis.score(device, ctx, refs)
+            points = f"{grade['total']}/100" if grade["total"] is not None else "ยังไม่มีข้อมูลเครื่องพอ"
+            lines.append(f"• {device.name} · {points} (ประเมินได้ {grade['available']} จาก 100 คะแนน)")
+        result = dict(reply="Eco Score จากข้อมูลในห้องและประวัติของคุณ\n"+"\n".join(lines),
+                      provider="local", tools_used=[dict(tool="eco_score", args={})], citations=[])
+    elif items and any(k in question for k in ("กินไฟที่สุด", "กินไฟมากสุด", "กินไฟมากที่สุด", "ค่าไฟห้อง", "ค่าไฟทั้งห้อง", "ค่าไฟในห้อง")):
+        costs = sorted([(d.monthly()*d.rate, d.name) for d in items], reverse=True)
+        lines = [f"ประมาณ {sum(c for c,_ in costs):,.2f} บาท/เดือน จากเครื่องที่บันทึกในห้อง"]
+        lines.extend(f"• {name} {cost:,.2f} บาท" for cost,name in costs)
+        result = dict(reply="\n".join(lines), provider="local", tools_used=[dict(tool="room_cost",args={})], citations=[])
+    elif items and goal and 0 < float(goal[1]) <= 1000000 and any(k in req.message for k in ("ลด", "ประหยัด")):
         target = float(goal[1])
         try:
             plan = room.propose(db, items, target)
@@ -1460,6 +1643,16 @@ def api_demo_impact(db: Session = Depends(get_db)):
 # API Root Health (Frontend is served by Next.js in web/)
 # ============================================================
 
+@app.get("/api/health")
+def api_health(db: Session = Depends(get_db)):
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception as exc:
+        logger.error("Health check DB failure: %s", exc)
+        return JSONResponse({"status": "error", "detail": "database unavailable"}, status_code=503)
+    return {"status": "ok"}
+
+
 @app.get("/")
 def api_root():
     return {
@@ -1485,3 +1678,11 @@ def update_room(req: room.Action, user: User = Depends(get_current_user), db: Se
 @app.get("/api/room/catalog")
 def room_catalog(db: Session = Depends(get_db)):
     return room.catalog(db)
+
+
+@app.post("/api/room/scores")
+def room_scores(devices: list[room.Device] = Body(..., max_length=100),
+                user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    ctx = local_analysis.scoring_context(db, user.id)
+    refs = room.catalog(db)["refs"]
+    return {d.id: local_analysis.score(d, ctx, refs) for d in devices}

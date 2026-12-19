@@ -33,14 +33,19 @@ from backend.models import (
     QuizQuestion,
     User,
     UserAchievement,
-    UserAppliance,
+    UserAppliance, RoomState,
     UserStreak,
 )
 
 
 def _user_appliance_names(db: Session, user_id: int) -> set[str]:
     rows = db.query(UserAppliance.appliance_th).filter(UserAppliance.user_id == user_id).all()
-    return {r[0] for r in rows}
+    names = {r[0] for r in rows}
+    state = db.get(RoomState, user_id)
+    if state:
+        from backend.room import inventory
+        names.update(item.kind for item in inventory(state))
+    return names
 
 
 def _mission_matches_user(m: Mission, user_appliances: set[str]) -> bool:
@@ -504,7 +509,7 @@ def _maybe_claim_daily_bonus(db: Session, user: User, goal: DailyGoal) -> int:
             amount=DAILY_GOAL_BONUS_XP,
             source_type="daily_bonus",
             source_id=goal.goal_date,
-            description=f"โบนัสภารกิจประจำวันครบ {DAILY_GOAL_TARGET}/{DAILY_GOAL_TARGET} (มี Action Quest อย่างน้อย 1 ภารกิจ)",
+            description=f"โบนัสภารกิจประจำวันครบ {DAILY_GOAL_TARGET}/{DAILY_GOAL_TARGET} (มีภารกิจลงมือทำอย่างน้อย 1)",
             idempotency_key=f"daily_bonus:{user.id}:{goal.goal_date}",
             evidence_level=None,
         )
@@ -635,6 +640,25 @@ def complete_daily_mission(
     else:
         xp_to_award = mission.xp_reward
 
+    # Only one request can move the mission out of AVAILABLE; the others stop here.
+    claimed = (
+        db.query(DailyMission)
+        .filter(DailyMission.id == dm.id, DailyMission.status == "AVAILABLE")
+        .update(
+            {DailyMission.status: "COMPLETED", DailyMission.completed_at: datetime.now(timezone.utc)},
+            synchronize_session=False,
+        )
+    )
+    if not claimed:
+        db.rollback()
+        return {
+            "already_submitted": True,
+            "xp_awarded": 0,
+            "bonus_xp_awarded": 0,
+            "daily_goal": _goal_dict(get_or_create_daily_goal(db, user.id)),
+            "message": "คุณทำภารกิจนี้สำเร็จไปแล้ว",
+        }
+
     sub = MissionSubmission(
         user_id=user.id,
         daily_mission_id=dm.id,
@@ -651,13 +675,17 @@ def complete_daily_mission(
     )
     try:
         db.add(sub)
-        dm.status = "COMPLETED"
-        dm.completed_at = datetime.now(timezone.utc)
-        goal.completed_count += 1
-        if mission.mission_type == "ACTION":
-            goal.action_completed_count += 1
-        if mission.mission_type == "DISCOVERY":
-            goal.discovery_xp_earned += xp_to_award
+        db.query(DailyGoal).filter(DailyGoal.id == goal.id).update(
+            {
+                DailyGoal.completed_count: DailyGoal.completed_count + 1,
+                DailyGoal.action_completed_count: DailyGoal.action_completed_count + int(mission.mission_type == "ACTION"),
+                DailyGoal.discovery_xp_earned: DailyGoal.discovery_xp_earned
+                + (xp_to_award if mission.mission_type == "DISCOVERY" else 0),
+            },
+            synchronize_session=False,
+        )
+        db.refresh(goal)
+        db.refresh(dm)
 
         actual_xp = 0
         if xp_to_award > 0:
@@ -737,9 +765,9 @@ def complete_daily_mission(
             + (f" และโบนัสประจำวัน +{bonus_xp} XP!" if bonus_xp > 0 else "")
             if actual_xp > 0
             else (
-                "บันทึกการสำรวจสำเร็จ (ภาพนี้ถูกตรวจพบว่าซ้ำ จึงไม่เพิ่ม XP)"
+                "บันทึกการสำรวจแล้ว ไม่เพิ่ม XP เพราะไม่มีภาพใหม่จากการสแกน"
                 if block_discovery_xp and mission.mission_type == "DISCOVERY"
-                else "บันทึกการสำรวจสำเร็จ (ครบโควตา Discovery 10 XP/วันแล้ว)"
+                else "บันทึกการสำรวจสำเร็จ (วันนี้รับ XP จากการสำรวจครบ 10 แล้ว)"
             )
         ),
     }
@@ -794,13 +822,14 @@ def submit_quiz_answer(
     if not is_correct:
         return {
             "is_correct": False,
-            "correct_index": q.correct_index,
-            "explanation_th": q.explanation_th,
+            # Keep the answer until the player gets it, otherwise a retry is free XP.
+            "correct_index": None,
+            "explanation_th": "",
             "source_title": q.source_title,
             "source_url": q.source_url,
             "xp_awarded": 0,
             "bonus_xp_awarded": 0,
-            "message": "ยังไม่ถูกนะ ลองอ่านคำอธิบายแล้วตอบใหม่อีกครั้ง!",
+            "message": "ยังไม่ถูก ลองเปิดแหล่งอ้างอิงด้านล่างแล้วตอบใหม่อีกครั้ง",
         }
 
     res = complete_daily_mission(
