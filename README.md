@@ -129,6 +129,21 @@ GEMINI_MODEL=gemini-2.5-flash
 
 ---
 
+## โครงสร้าง Next.js Hybrid (`web/`) — ไม่ต้องใช้สิทธิ์ Admin
+
+โปรเจกต์รองรับทั้ง **2 โหมด**:
+- **โหมด FastAPI เดี่ยว:** `http://localhost:8000` (ดับเบิลคลิก `run.bat`)
+- **โหมด Hybrid Next.js + FastAPI (แนะนำสำหรับต่อยอด & Deploy Frontend):**
+  - Frontend: **Next.js 15 (App Router + TypeScript + Tailwind CSS v4 + Lucide React + Chart.js)** ในโฟลเดอร์ `web/`
+  - Backend: **FastAPI + SQLite / Supabase PostgreSQL** เดิม (`:8000`) เชื่อมผ่าน Next.js `rewrites` (`/api/*` → `http://127.0.0.1:8000/api/*`) จึงไม่ติดปัญหา CORS และไม่เปิดเผย API Key ฝั่ง Frontend
+  - **Portable Node.js (ไม่ใช้ Admin):** ติดตั้ง Node.js `v22.24.0` LTS แบบ ZIP ไว้ที่ `D:\tools\node` (ตรวจ SHA-256 แล้ว) และเพิ่มลงใน User PATH เรียบร้อย
+  - **เปิดใช้งานคลิกเดียว:** ดับเบิลคลิก [run-next.bat](run-next.bat) แล้วเปิด:
+    - Next.js UI: `http://localhost:3000`
+    - หน้าวิเคราะห์ 30 ครัวเรือนสำหรับกรรมการ: `http://localhost:3000/demo-impact`
+    - FastAPI Swagger Docs: `http://localhost:8000/docs`
+
+---
+
 ## การเชื่อมต่อ Supabase PostgreSQL (`ecoquest-db`)
 
 สร้างโปรเจกต์ Supabase แยกต่างหากเรียบร้อยแล้ว (ไม่กระทบโปรเจกต์เดิม `fahfon-db`):

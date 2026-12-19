@@ -1,0 +1,110 @@
+@import "tailwindcss";
+
+:root {
+  --green-primary: #08783e;
+  --green-dark: #073d25;
+  --lime: #a3e635;
+  --bg: #f5faf3;
+  --surface: #ffffff;
+  --surface-soft: #edf6ec;
+  --gold: #ffc83d;
+  --gold-dark: #b47a00;
+  --sky: #77d6ff;
+  --border: #d9eadb;
+}
+
+@theme inline {
+  --font-sans: var(--font-noto-thai), system-ui, sans-serif;
+  --font-display: var(--font-nunito), var(--font-noto-thai), sans-serif;
+  --color-eco-green: #08783e;
+  --color-eco-dark: #073d25;
+  --color-eco-lime: #a3e635;
+  --color-eco-bg: #f5faf3;
+  --color-eco-gold: #ffc83d;
+  --color-eco-sky: #77d6ff;
+}
+
+html,
+body {
+  background: radial-gradient(circle at top right, #dff6ff 0%, #f5faf3 38%, #eaf7e9 100%);
+  color: #102a1d;
+  overflow-x: hidden;
+  min-height: 100vh;
+}
+
+@keyframes floatBob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+
+@keyframes scanLaser {
+  0%, 100% { top: 8%; opacity: 0.65; }
+  50% { top: 88%; opacity: 1; }
+}
+
+@keyframes popIn {
+  from { opacity: 0; transform: scale(0.94) translateY(10px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes slideUp {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+.animate-float {
+  animation: floatBob 2.8s ease-in-out infinite;
+}
+
+.animate-pop {
+  animation: popIn 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-slide-up {
+  animation: slideUp 0.24s ease;
+}
+
+.btn-3d-green {
+  background: linear-gradient(180deg, #0d924d 0%, #08783e 100%);
+  box-shadow: 0 4px 0 #073d25, 0 8px 18px rgba(8, 120, 62, 0.24);
+}
+
+.btn-3d-green:active:not(:disabled) {
+  transform: translateY(2px);
+}
+
+.scan-brackets {
+  position: absolute;
+  inset: 14%;
+  pointer-events: none;
+  background:
+    linear-gradient(to right, #fff 4px, transparent 4px) 0 0,
+    linear-gradient(to bottom, #fff 4px, transparent 4px) 0 0,
+    linear-gradient(to left, #fff 4px, transparent 4px) 100% 0,
+    linear-gradient(to bottom, #fff 4px, transparent 4px) 100% 0,
+    linear-gradient(to right, #fff 4px, transparent 4px) 0 100%,
+    linear-gradient(to top, #fff 4px, transparent 4px) 0 100%,
+    linear-gradient(to left, #fff 4px, transparent 4px) 100% 100%,
+    linear-gradient(to top, #fff 4px, transparent 4px) 100% 100%;
+  background-repeat: no-repeat;
+  background-size: 28px 28px;
+}
+
+.scan-brackets::after {
+  content: "";
+  position: absolute;
+  left: 2%;
+  right: 2%;
+  height: 3px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, #a3e635, #77d6ff, #a3e635, transparent);
+  box-shadow: 0 0 14px #a3e635;
+  animation: scanLaser 2.2s ease-in-out infinite;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
