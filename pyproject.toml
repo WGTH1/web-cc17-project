@@ -1,0 +1,8 @@
+[project]
+name = "ecoquest"
+version = "1.0.0"
+description = "EcoQuest — Play Today, Save Tomorrow (Click Camp 17 / EGAT)"
+requires-python = ">=3.11"
+
+[tool.vercel]
+entrypoint = "backend.main:app"

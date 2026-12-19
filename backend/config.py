@@ -12,14 +12,22 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
+IS_VERCEL = bool(os.getenv("VERCEL") or os.getenv("VERCEL_ENV"))
+
 DATA_DIR = BASE_DIR / "data"
 FRONTEND_DIR = BASE_DIR / "frontend"
-UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", str(BASE_DIR / "uploads")))
+_default_upload = "/tmp/ecoquest_uploads" if IS_VERCEL else str(BASE_DIR / "uploads")
+UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", _default_upload))
 if not UPLOAD_DIR.is_absolute():
     UPLOAD_DIR = (BASE_DIR / UPLOAD_DIR).resolve()
-UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+try:
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+except OSError:
+    UPLOAD_DIR = Path("/tmp/ecoquest_uploads")
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
-DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{(BASE_DIR / 'ecoquest.db').as_posix()}")
+_default_db = "sqlite:////tmp/ecoquest.db" if IS_VERCEL else f"sqlite:///{(BASE_DIR / 'ecoquest.db').as_posix()}"
+DATABASE_URL = os.getenv("DATABASE_URL", _default_db)
 
 # Optional Supabase metadata (publishable key is safe for public read-only catalog; NEVER expose service_role/secret key!)
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").strip()
