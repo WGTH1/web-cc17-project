@@ -31,7 +31,7 @@ export function BillResult({
         </p>
         <div className="mt-3 space-y-2">
           {[prev, curr].map((r, i) => (
-            <div key={r.label} className="grid grid-cols-[84px_1fr] items-center gap-3 text-sm font-semibold tnum">
+            <div key={`${i}-${r.label}`} className="grid grid-cols-[84px_1fr] items-center gap-3 text-sm font-semibold tnum">
               <span>{r.label}</span>
               <span className="flex items-center gap-2">
                 <span

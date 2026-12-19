@@ -1083,3 +1083,37 @@ def test_home_recommends_missions_for_owned_appliances(client):
     assert rec["target_appliance"] in (None, "พัดลม")
     if any(m["target_appliance"] == "พัดลม" for m in actions):
         assert rec["target_appliance"] == "พัดลม"
+
+
+def test_rate_limits_and_estimated_eco_score_guidance(client, monkeypatch):
+    import backend.anti_cheat as ac
+    import backend.main as main_mod
+    from backend.local_analysis import score
+    from backend.room import Device
+
+    # Estimated EGAT source (both new and legacy) keeps total=None with clear Thai guidance
+    h, _ = _create_user(client, "EcoExplain")
+    refs = client.get("/api/room/catalog").json()["refs"]
+    ctx = {"change": None, "days": None, "hours": {"พัดลม": 8.0}}
+    for src in ("ค่าประมาณ กฟผ. · 16 นิ้ว", "ประมาณจาก CSV 3 · 16 นิ้ว"):
+        est_dev = Device(
+            id="e1", kind="พัดลม", name="พัดลม", source=src, peer="16 นิ้ว",
+            mode="hours", power=50, qty=1, use=8, rate=5, warm=0, warmHours=0,
+        )
+        res = score(est_dev, ctx, refs)
+        assert res["total"] is None
+        assert "CSV" not in res["entries"][0]["note"]
+        assert "กำลังไฟจริง" in res["entries"][0]["note"]
+
+    # Chat rate limit returns 429 once limit is exceeded
+    monkeypatch.setattr(ac, "CHAT_RATE_LIMIT_PER_MIN", 2)
+    assert client.post("/api/agent/chat", headers=h, json={"message": "สวัสดีครับ"}).status_code == 200
+    assert client.post("/api/agent/chat", headers=h, json={"message": "สวัสดีครับ"}).status_code == 200
+    assert client.post("/api/agent/chat", headers=h, json={"message": "สวัสดีครับ"}).status_code == 429
+
+    # Session IP rate limit returns 429 for repeated creations from the same forwarded IP
+    monkeypatch.setattr(main_mod, "SESSION_RATE_LIMIT_PER_MIN", 2)
+    ip_hdr = {"X-Forwarded-For": "203.0.113.77"}
+    assert client.post("/api/auth/session", headers=ip_hdr, json={}).status_code == 200
+    assert client.post("/api/auth/session", headers=ip_hdr, json={}).status_code == 200
+    assert client.post("/api/auth/session", headers=ip_hdr, json={}).status_code == 429

@@ -543,10 +543,10 @@ def _run_local_grounded_agent(db: Session, user: User, message: str, last_scan: 
                         parts.append(f"• {c['option']} ({c['watt']} W) {'ลดได้' if reduced else 'ใช้'} {r.get('saved_baht', r.get('cost_baht'))} บาท · {r.get('saved_carbon_kg', r.get('carbon_kg'))} kgCO2eq")
             elif cf_list and cf_list[0].get("watt"):
                 watt = float(cf_list[0]["watt"])
-                source_note = f"อ้างอิงกำลังไฟค่าเริ่มต้น CSV 3: {cf_list[0]['item_th']} ({cf_list[0]['option']}) = {watt:g} W"
+                source_note = f"อ้างอิงกำลังไฟมาตรฐาน กฟผ.: {cf_list[0]['item_th']} ({cf_list[0]['option']}) = {watt:g} W"
             elif len({c["watt_each"] for c in db_info.get("csv2_samples", [])}) == 1:
                 watt = float(db_info["csv2_samples"][0]["watt_each"])
-                source_note = f"อ้างอิงกำลังไฟตัวอย่าง CSV 2: {db_info['csv2_samples'][0]['option']} = {watt:g} W"
+                source_note = f"อ้างอิงกำลังไฟจากข้อมูลครัวเรือน กฟผ.: {db_info['csv2_samples'][0]['option']} = {watt:g} W"
         elif watt is None and last_scan and last_scan.get("watt"):
             watt = float(last_scan["watt"])
             source_note = f"อ้างอิงกำลังไฟจากภาพสแกนล่าสุดของคุณ = {watt:g} W"

@@ -122,6 +122,10 @@ def scoring_context(db, user_id):
     return dict(change=change, days=len(days) if started else None, hours=_median_appliance_hours(db))
 
 
+def _is_estimated_source(source: str) -> bool:
+    return source.startswith("ประมาณจาก CSV") or source.startswith("ค่าประมาณ กฟผ.")
+
+
 def score(d: Device, context, refs):
     d.monthly()
     # Compare only with an explicitly selected peer, never the first row.
@@ -135,15 +139,24 @@ def score(d: Device, context, refs):
         value = None if ratio is None else round(weight * min(1, max(0, ratio)), 1)
         entries.append(dict(title=title, weight=weight, points=value, note=note))
 
-    if d.mode != "cycle" and baseline and not d.source.startswith("ประมาณจาก CSV"):
+    estimated = _is_estimated_source(d.source)
+    if d.mode != "cycle" and baseline and not estimated:
         add("การใช้ไฟเทียบเครื่องอ้างอิง", 40, baseline/d.power,
-            f"{d.power:g} เทียบกับ {baseline:g} {unit} · {d.peer} (CSV 3)")
+            f"{d.power:g} เทียบกับ {baseline:g} {unit} · {d.peer} (ค่ามาตรฐาน กฟผ.)")
     else:
-        add("การใช้ไฟเทียบเครื่องอ้างอิง", 40, None,
-            "ใช้ค่าจากเครื่องจริงและเลือกขนาดเทียบเคียง" if d.mode != "cycle" else "ยังไม่มีข้อมูลหน่วยต่อรอบที่เทียบกันได้")
+        reason = (
+            "ยังไม่มีข้อมูลหน่วยต่อรอบที่เทียบกันได้"
+            if d.mode == "cycle"
+            else (
+                "กำลังใช้ค่าประมาณ กฟผ. — ใส่กำลังไฟจริงจากป้าย/ฉลากเครื่องเพื่อรับคะแนน"
+                if estimated
+                else "เลือกขนาดเครื่องเทียบเคียงเพื่อรับคะแนน"
+            )
+        )
+        add("การใช้ไฟเทียบเครื่องอ้างอิง", 40, None, reason)
     if d.mode == "hours" and hours and d.kind not in CONTINUOUS:
         add("เวลาที่ใช้", 30, hours/(d.use+d.warmHours),
-            f"{d.use+d.warmHours:g} ชม./วัน เทียบค่ากลาง {hours:.2f} ชม. จากครัวเรือนตัวอย่าง (CSV 2)")
+            f"{d.use+d.warmHours:g} ชม./วัน เทียบค่ากลาง {hours:.2f} ชม. จากข้อมูลครัวเรือน กฟผ.")
     else:
         add("เวลาที่ใช้", 30, None, "ไม่มีชั่วโมงที่เปรียบเทียบได้ หรือเป็นเครื่องที่ต้องเปิดต่อเนื่อง")
     change = context["change"]

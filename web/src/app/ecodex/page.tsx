@@ -165,7 +165,7 @@ export default function EcoDexPage() {
           ))}
         </ul>
       )}
-      <p className="text-sm text-mist">หมวดผลิตภัณฑ์ตามฉลากเบอร์ 5 ส่วนรุ่นจริงมาจากข้อมูลครัวเรือน CSV 2 ของ กฟผ.</p>
+      <p className="text-sm text-mist">หมวดผลิตภัณฑ์ตามฉลากเบอร์ 5 ส่วนรุ่นจริงอ้างอิงจากข้อมูลครัวเรือนตัวอย่างของ กฟผ.</p>
 
       {selected ? (
         <Modal

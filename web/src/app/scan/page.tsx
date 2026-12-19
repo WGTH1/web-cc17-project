@@ -381,8 +381,8 @@ function ScanInner() {
         value={applianceType}
         onChange={(e) => {
           setApplianceType(e.target.value);
-          setWatt("");
           if (applianceType) {
+            setWatt("");
             setBrand("");
             setModel("");
             setStars("");
@@ -447,6 +447,7 @@ function ScanInner() {
                 onPower={setWatt}
                 data={data}
                 room={room}
+                onSync={setRoom}
                 onSaved={setRoom}
               />
             ) : failed ? null : (

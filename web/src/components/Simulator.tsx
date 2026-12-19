@@ -6,6 +6,7 @@ import { ArrowRight, Check, Lightbulb, Pencil, Plus } from "lucide-react";
 import Link from "next/link";
 import { Catalog, Device, Room, monthly, money as n, readRoom, update } from "@/lib/room";
 import { makeIdempotencyKey } from "@/lib/api";
+import { formatSourceLabel, isEstimatedSource } from "@/lib/format";
 import { useCountUp } from "@/lib/motion";
 import { ApplianceArt } from "./ApplianceArt";
 import { useApp } from "./AppContext";
@@ -106,7 +107,7 @@ export function Simulator({
     (!d.warmHours || d.warm > 0);
   const scores = useScores(valid ? [d] : [], room.version);
   const bigBill = useCountUp(valid ? Math.round(bill * 100) / 100 : 0);
-  const guessed = d.source.startsWith("ประมาณจาก CSV");
+  const guessed = isEstimatedSource(d.source);
   const refValue = (o: (typeof options)[number]) => (yearly ? o.annual : o.watt) || 0;
   const sizes = d.mode === "cycle" ? [] : options.filter((o) => refValue(o) > 0);
   const stored = room.items.find((x) => x.id === d.id);
@@ -178,7 +179,7 @@ export function Simulator({
     if (!o) return edit({ peer: "" });
     edit({
       peer: o.label,
-      ...(guessed || !d.power ? { power: refValue(o), source: "ประมาณจาก CSV 3 · " + o.label } : {}),
+      ...(guessed || !d.power ? { power: refValue(o), source: "ค่าประมาณ กฟผ. · " + o.label } : {}),
       ...(sizes.length > 1 && [kind, ...sizes.map((x) => `${kind} ${x.label}`.slice(0, 100))].includes(d.name) ? { name: `${kind} ${o.label}`.slice(0, 100) } : {}),
     });
   }
@@ -298,7 +299,7 @@ export function Simulator({
                 type="range"
                 aria-label={timed ? "ชั่วโมงต่อวัน" : "รอบต่อเดือน"}
                 min={timed ? 0.25 : 1}
-                max={timed ? 24 - d.warmHours : 60}
+                max={timed ? Math.max(0.25, 24 - d.warmHours) : 60}
                 step={timed ? 0.25 : 1}
                 value={d.use}
                 onChange={(e) => edit({ use: +e.target.value })}
@@ -438,7 +439,7 @@ export function Simulator({
           {timed && kind === "เครื่องปรับอากาศ" && (
             <small>แอร์ปรับกำลังระหว่างทำงาน ใช้กำลังไฟเฉลี่ย หรือเลือกหน่วยต่อปีจากฉลาก</small>
           )}
-          <small>ที่มาของตัวเลข: {d.power ? d.source : "ยังไม่มี ถ่ายป้ายกำลังไฟหรือกรอกเอง"}</small>
+          <small>ที่มาของตัวเลข: {d.power ? formatSourceLabel(d.source) : "ยังไม่มี ถ่ายป้ายกำลังไฟหรือกรอกเอง"}</small>
           <details>
             <summary>สูตรและที่มา</summary>
             <p>
@@ -450,7 +451,7 @@ export function Simulator({
               × จำนวนเครื่อง แล้วคูณ {n(d.rate)} บาท/หน่วย
             </p>
             <p>
-              CSV 3 ของ กฟผ. ค่าอ้างอิง {data.rate} บาท/หน่วย และ {data.factor} kgCO₂e/kWh จำลอง 30 วัน/เดือน 12 เดือน/ปี
+              ข้อมูลอ้างอิงของ กฟผ. ค่าไฟมาตรฐาน {data.rate} บาท/หน่วย และ {data.factor} kgCO₂e/kWh จำลอง 30 วัน/เดือน 12 เดือน/ปี
               ค่าไฟจริงขึ้นกับบิลและพฤติกรรม
             </p>
             <a href="https://labelno5.egat.co.th/home/ผลิตภัณฑ์เบอร์5/" target="_blank" rel="noreferrer">
@@ -467,7 +468,7 @@ export function Simulator({
                   </option>
                 ))}
               </select>
-              <p>ตัวอย่างครัวเรือนจาก CSV 2 จำนวน {alt.qty} เครื่อง ใช้เทียบเมื่อขนาดและการใช้งานใกล้เคียงกัน</p>
+              <p>ตัวอย่างครัวเรือนจากข้อมูล กฟผ. จำนวน {alt.qty} เครื่อง ใช้เทียบเมื่อขนาดและการใช้งานใกล้เคียงกัน</p>
               <p>
                 จาก {n(alt.now)} เหลือ {n(alt.now - alt.saving)} kWh/ปี ลดได้ ฿{n(alt.saving * d.rate)}/ปี และ{" "}
                 {n(alt.saving * data.factor)} kgCO₂e/ปี

@@ -22,7 +22,9 @@ export function setMotion(on: boolean) {
   applyMotion(on);
 }
 const still = () =>
-  document.documentElement.dataset.motion === "off" || matchMedia("(prefers-reduced-motion: reduce)").matches;
+  typeof window === "undefined" ||
+  document.documentElement.dataset.motion === "off" ||
+  window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 /** Counts from the number on screen to the new one. */
 export function useCountUp(value: number, ms = 750) {

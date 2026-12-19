@@ -10,10 +10,11 @@ import json
 import logging
 import secrets
 import threading
+import time
 from contextlib import asynccontextmanager
 from typing import Optional
 
-from fastapi import Form, Body, Depends, FastAPI, File, Header, HTTPException, Query, UploadFile
+from fastapi import Form, Body, Depends, FastAPI, File, Header, HTTPException, Query, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -26,7 +27,9 @@ from backend.agent_tools import search_appliance_database, search_egat_knowledge
 from backend.ai_service import analyze_appliance_vision, analyze_bill_ocr, close_http_client, run_ai_agent
 from backend.anti_cheat import (
     award_xp,
+    check_chat_rate_limit,
     check_duplicate_image,
+    check_ip_rate_limit,
     check_scan_rate_limit,
     compute_dhash,
     compute_sha256,
@@ -49,6 +52,7 @@ from backend.config import (
     MAX_DAILY_SWAPS,
     MAX_UPLOAD_BYTES,
     MONTHLY_REWARD_TIERS,
+    SESSION_RATE_LIMIT_PER_MIN,
     active_ai_provider,
     compute_level,
     today_bangkok_str,
@@ -371,6 +375,48 @@ def _match_ecodex_product(db: Session, appliance_type: str, brand: str = "", mod
 # Health & Metadata
 # ============================================================
 
+_meta_counts_lock = threading.Lock()
+_meta_counts_cache: dict[str, tuple[float, dict[str, int]]] = {}
+_META_COUNTS_TTL_SECS = 300.0
+
+
+def _get_meta_database_counts(db: Session) -> dict[str, int]:
+    bind = db.get_bind()
+    cache_key = str(bind.url) if bind is not None else ""
+    now = time.monotonic()
+    with _meta_counts_lock:
+        cached = _meta_counts_cache.get(cache_key)
+        if cached and (now - cached[0]) < _META_COUNTS_TTL_SECS:
+            return dict(cached[1])
+    counts = {
+        "egat_knowledge_total": db.query(EgatKnowledge).count(),
+        "egat_knowledge_idea1": db.query(EgatKnowledge).filter(EgatKnowledge.source_file == "idea1-energy-saving-assistant.csv").count(),
+        "egat_knowledge_idea4": db.query(EgatKnowledge).filter(EgatKnowledge.source_file == "idea4-kids-clean-energy-chatbot.csv").count(),
+        "egat_households": db.query(EgatHousehold).count(),
+        "egat_appliances": db.query(EgatAppliance).count(),
+        "egat_carbon_factors": db.query(EgatCarbonFactor).count(),
+        "egat_products_total": db.query(EgatProduct).count(),
+        "ecodex_categories": db.query(EgatProduct).filter(EgatProduct.model.is_(None)).count(),
+        "missions": db.query(Mission).count(),
+    }
+    with _meta_counts_lock:
+        _meta_counts_cache[cache_key] = (now, counts)
+    return dict(counts)
+
+
+def _client_ip_for_rate_limit(request: Request) -> Optional[str]:
+    forwarded = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+    real_ip = (request.headers.get("x-real-ip") or "").strip()
+    if forwarded:
+        return forwarded
+    if real_ip:
+        return real_ip
+    host = request.client.host if request.client else ""
+    if not host or host == "testclient":
+        return None
+    return host
+
+
 @app.get("/api/meta/status")
 def api_meta_status(db: Session = Depends(get_db)):
     consts = get_energy_constants(db)
@@ -383,17 +429,7 @@ def api_meta_status(db: Session = Depends(get_db)):
         "ai_provider_mode": active_ai_provider(),
         "vision_provider_mode": active_ai_provider("vision"),
         "vision_api_ready": active_ai_provider("vision") in ("gemini", "openai"),
-        "database_counts": {
-            "egat_knowledge_total": db.query(EgatKnowledge).count(),
-            "egat_knowledge_idea1": db.query(EgatKnowledge).filter(EgatKnowledge.source_file == "idea1-energy-saving-assistant.csv").count(),
-            "egat_knowledge_idea4": db.query(EgatKnowledge).filter(EgatKnowledge.source_file == "idea4-kids-clean-energy-chatbot.csv").count(),
-            "egat_households": db.query(EgatHousehold).count(),
-            "egat_appliances": db.query(EgatAppliance).count(),
-            "egat_carbon_factors": db.query(EgatCarbonFactor).count(),
-            "egat_products_total": db.query(EgatProduct).count(),
-            "ecodex_categories": db.query(EgatProduct).filter(EgatProduct.model.is_(None)).count(),
-            "missions": db.query(Mission).count(),
-        },
+        "database_counts": _get_meta_database_counts(db),
         "constants": {
             "emission_factor": consts.emission_factor,
             "emission_unit": consts.emission_unit,
@@ -423,7 +459,19 @@ def api_meta_appliances(db: Session = Depends(get_db)):
 # ============================================================
 
 @app.post("/api/auth/session")
-def api_create_session(req: Optional[SessionInitRequest] = Body(default=None), db: Session = Depends(get_db)):
+def api_create_session(
+    request: Request,
+    req: Optional[SessionInitRequest] = Body(default=None),
+    db: Session = Depends(get_db),
+):
+    client_ip = _client_ip_for_rate_limit(request)
+    if client_ip:
+        allowed, _ = check_ip_rate_limit("session", client_ip, SESSION_RATE_LIMIT_PER_MIN)
+        if not allowed:
+            raise HTTPException(
+                status_code=429,
+                detail="มีการสร้างเซสชันถี่เกินไป กรุณารอสักครู่แล้วลองใหม่อีกครั้ง",
+            )
     raw_token = secrets.token_urlsafe(32)
     user_uuid = secrets.token_hex(16)
     req_name = req.display_name if req else None
@@ -1476,7 +1524,7 @@ def api_impact_dashboard(user: User = Depends(get_current_user), db: Session = D
                 "baht_saved": round(avg_pot_kwh * consts.reference_price, 0),
                 "co2_kg_saved": round(avg_pot_kwh * consts.emission_factor, 1),
                 "count": len(pot_rows),
-                "label": f"ค่าเฉลี่ยศักยภาพต่อปีจากบ้านตัวอย่างประเภท '{matched_home_type}' ({len(hids)} ครัวเรือนใน CSV 2)",
+                "label": f"ค่าเฉลี่ยศักยภาพต่อปีจากบ้านตัวอย่างประเภท '{matched_home_type}' ({len(hids)} ครัวเรือนตัวอย่าง กฟผ.)",
             }
 
     return {
@@ -1562,6 +1610,12 @@ async def api_post_chat(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    allowed, recent_cnt = check_chat_rate_limit(db, user.id)
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail=f"คุณส่งข้อความถี่เกินไป ({recent_cnt} ครั้ง/นาที) กรุณารอสักครู่แล้วลองใหม่",
+        )
     db.add(ChatMessage(user_id=user.id, role="user", content=req.message.strip()))
     db.commit()
 

@@ -156,7 +156,7 @@ export function EcoScore({ scores, id, missing }: { scores: Scores | null | unde
           )}
           <small>
             {total === null
-              ? missing || "ยังให้คะแนนไม่ได้ ต้อง" + score.entries[0].note.replace("ยังไม่มี", "มี")
+              ? missing || score.entries[0]?.note || "ใส่กำลังไฟจริงจากป้ายเครื่องและเลือกขนาดเพื่อรับคะแนน"
               : `ประเมินได้ ${known} จาก ${score.entries.length} ข้อ` + (level ? "" : " ข้อมูลยังน้อย จึงยังไม่จัดระดับ")}
           </small>
         </span>

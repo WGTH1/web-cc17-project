@@ -10,9 +10,22 @@ export function shortSourceLabel(sf?: string | null): string {
   if (!sf) return "คลังความรู้ กฟผ.";
   if (sf.includes("idea1")) return "อ้างอิงคลังความรู้ กฟผ.";
   if (sf.includes("idea2")) return "ข้อมูลครัวเรือน กฟผ.";
-  if (sf.includes("idea3")) return "ค่ามาตรฐาน GLS (กฟผ.)";
+  if (sf.includes("idea3")) return "ค่ามาตรฐาน กฟผ.";
   if (sf.includes("idea4")) return "คลังพลังงานสะอาด กฟผ.";
   return sf;
+}
+
+export function isEstimatedSource(source?: string | null): boolean {
+  if (!source) return false;
+  return source.startsWith("ประมาณจาก CSV") || source.startsWith("ค่าประมาณ กฟผ.");
+}
+
+export function formatSourceLabel(source?: string | null): string {
+  if (!source) return "";
+  return source
+    .replace(/^ประมาณจาก CSV\s*\d+\s*·\s*/i, "ค่าประมาณ กฟผ. · ")
+    .replace(/^ประมาณจาก CSV\s*\d+/i, "ค่าประมาณ กฟผ.")
+    .replace(/\s*\(CSV\s*\d+\)/gi, " (ข้อมูล กฟผ.)");
 }
 
 export function evidenceBadgeClass(ev?: string | null): string {

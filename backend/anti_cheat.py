@@ -11,6 +11,9 @@ from __future__ import annotations
 
 import hashlib
 import io
+import threading
+import time
+from collections import deque
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -18,8 +21,12 @@ from PIL import Image
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from backend.config import MAX_DAILY_DISCOVERY_XP, SCAN_RATE_LIMIT_PER_MIN
-from backend.models import DailyGoal, ScanEvent, User, XpTransaction
+from backend.config import (
+    CHAT_RATE_LIMIT_PER_MIN,
+    MAX_DAILY_DISCOVERY_XP,
+    SCAN_RATE_LIMIT_PER_MIN,
+)
+from backend.models import ChatMessage, DailyGoal, ScanEvent, User, XpTransaction
 
 
 def compute_sha256(image_bytes: bytes) -> str:
@@ -64,6 +71,52 @@ def check_scan_rate_limit(db: Session, user_id: int) -> tuple[bool, int]:
         if ts >= cutoff:
             count += 1
     return (count < SCAN_RATE_LIMIT_PER_MIN), count
+
+
+def check_chat_rate_limit(db: Session, user_id: int) -> tuple[bool, int]:
+    """Return (allowed, count_last_minute) for AI chat messages per user."""
+    cutoff = datetime.now(timezone.utc) - timedelta(seconds=60)
+    limit_rows = max(CHAT_RATE_LIMIT_PER_MIN + 5, 40)
+    recent = (
+        db.query(ChatMessage.created_at)
+        .filter(ChatMessage.user_id == user_id, ChatMessage.role == "user")
+        .order_by(ChatMessage.created_at.desc())
+        .limit(limit_rows)
+        .all()
+    )
+    count = 0
+    for (ts,) in recent:
+        if ts is None:
+            continue
+        if ts.tzinfo is None:
+            ts = ts.replace(tzinfo=timezone.utc)
+        if ts >= cutoff:
+            count += 1
+    return (count < CHAT_RATE_LIMIT_PER_MIN), count
+
+
+_ip_rate_lock = threading.Lock()
+_ip_rate_buckets: dict[tuple[str, str], deque[float]] = {}
+
+
+def check_ip_rate_limit(bucket: str, ip: str, limit: int, window_secs: int = 60) -> tuple[bool, int]:
+    """Thread-safe sliding-window per-IP rate limit."""
+    now = time.monotonic()
+    cutoff = now - window_secs
+    key = (bucket, ip)
+    with _ip_rate_lock:
+        if len(_ip_rate_buckets) > 2000:
+            stale = [k for k, q in _ip_rate_buckets.items() if not q or q[-1] < cutoff]
+            for k in stale:
+                _ip_rate_buckets.pop(k, None)
+        q = _ip_rate_buckets.setdefault(key, deque())
+        while q and q[0] < cutoff:
+            q.popleft()
+        count = len(q)
+        if count >= limit:
+            return False, count
+        q.append(now)
+        return True, count + 1
 
 
 def check_duplicate_image(db: Session, user_id: int, sha256: str, phash: str, purpose: str = "appliance") -> dict:

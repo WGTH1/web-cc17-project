@@ -20,6 +20,7 @@ import {
   monthly,
   update,
 } from "@/lib/room";
+import { formatSourceLabel, isEstimatedSource } from "@/lib/format";
 import { Simulator } from "@/components/Simulator";
 import { useApp } from "@/components/AppContext";
 
@@ -260,9 +261,19 @@ export default function MyRoom() {
               </div>
               <small>
                 {sum > 0 ? Math.round((cost(d) / sum) * 100) : 0}% ของทั้งห้อง {n(monthly(d))} kWh คิดที่ {d.rate}{" "}
-                บาท/หน่วย ({d.source})
+                บาท/หน่วย ({formatSourceLabel(d.source)})
               </small>
-              {editing !== d.id && <EcoScore scores={scores} id={d.id} />}
+              {editing !== d.id && (
+                <EcoScore
+                  scores={scores}
+                  id={d.id}
+                  missing={
+                    isEstimatedSource(d.source)
+                      ? "กำลังใช้ค่าประมาณ กฟผ. — กด 'แก้ไข / ทดลองลด' แล้วใส่กำลังไฟจริงจากป้ายเครื่อง เพื่อรับคะแนน"
+                      : undefined
+                  }
+                />
+              )}
               <div className="flex gap-4 mt-2">
                 <button onClick={() => edit(editing === d.id ? "" : d.id)}>
                   <Pencil size={15} />
