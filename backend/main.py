@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import secrets
+import threading
 from contextlib import asynccontextmanager
 from typing import Optional
 
@@ -29,6 +30,7 @@ from backend.calculator import (
     get_energy_constants,
 )
 from backend.config import (
+    IS_VERCEL,
     MAX_UPLOAD_BYTES,
     MONTHLY_REWARD_TIERS,
     active_ai_provider,
@@ -88,13 +90,28 @@ def _hash_token(raw_token: str) -> str:
     return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
 
 
+_db_ready = False
+_db_ready_lock = threading.Lock()
+
+
+def _ensure_db_ready() -> None:
+    global _db_ready
+    if _db_ready:
+        return
+    with _db_ready_lock:
+        if _db_ready:
+            return
+        init_schema()
+        with SessionLocal() as db:
+            # Auto-import CSVs idempotently if DB is empty
+            if db.query(EgatCarbonFactor).count() == 0 or db.query(EgatKnowledge).count() == 0 or db.query(Mission).count() == 0:
+                import_all_csvs(db)
+        _db_ready = True
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    init_schema()
-    with SessionLocal() as db:
-        # Auto-import CSVs idempotently if DB is empty
-        if db.query(EgatCarbonFactor).count() == 0 or db.query(EgatKnowledge).count() == 0 or db.query(Mission).count() == 0:
-            import_all_csvs(db)
+    _ensure_db_ready()
     yield
 
 
@@ -104,6 +121,13 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+
+@app.middleware("http")
+async def _vercel_lazy_db_init(request, call_next):
+    if IS_VERCEL and not _db_ready and request.url.path.startswith("/api/"):
+        _ensure_db_ready()
+    return await call_next(request)
 
 app.add_middleware(
     CORSMiddleware,

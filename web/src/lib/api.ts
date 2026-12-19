@@ -50,7 +50,13 @@ async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T
     data = null;
   }
   if (!res.ok) {
-    const detail = (data as { detail?: string } | null)?.detail || `เกิดข้อผิดพลาด (${res.status})`;
+    const detailFromApi = (data as { detail?: string } | null)?.detail;
+    const isMissingBackend = res.status === 404 && !detailFromApi;
+    const detail =
+      detailFromApi ||
+      (isMissingBackend
+        ? "ยังไม่พบ FastAPI Backend บนเซิร์ฟเวอร์นี้ (404) — หากเปิดบน Vercel กรุณา Deploy โปรเจกต์ Backend แล้วตั้งค่า FASTAPI_URL ใน Environment Variables แล้ว Redeploy"
+        : `เกิดข้อผิดพลาด (${res.status})`);
     const err = new Error(detail) as Error & { status?: number };
     err.status = res.status;
     throw err;
