@@ -184,15 +184,13 @@ function ScanInner() {
       setTotalXp(out.total_xp);
       const totalGain = (out.xp_awarded || 0) + (out.mission_result?.xp_awarded || 0);
       showReward({
-        title: out.is_new_discovery ? "ค้นพบรายการใหม่!" : "ดูข้อมูลสำเร็จ",
+        title: out.is_new_discovery ? "ค้นพบไอเทมใหม่!" : "ดูข้อมูลสำเร็จ",
         subtitle: out.verification_message,
         xpAwarded: totalGain,
         bonusXp: out.mission_result?.bonus_xp_awarded || 0,
         product: out.product,
         achievements: [...(out.new_achievements || []), ...(out.mission_result?.new_achievements || [])],
-        extraNote: out.duplicate_image_blocked_xp
-          ? "ภาพนี้ถูกตรวจพบว่าซ้ำ จึงบันทึกเพื่อเรียนรู้โดยไม่เพิ่ม XP"
-          : out.carbon_note,
+        extraNote: out.duplicate_image_blocked_xp ? "ภาพนี้ถูกตรวจพบว่าซ้ำ จึงบันทึกเพื่อเรียนรู้โดยไม่เพิ่ม XP" : out.carbon_note,
       });
       const dex = await ecoApi.getEcoDex();
       setDexText(`${dex.progress.discovered_categories}/${dex.progress.total_categories}`);
@@ -206,41 +204,39 @@ function ScanInner() {
   return (
     <>
       <div className="flex items-center justify-between">
-        <Link href="/" className="w-10 h-10 rounded-full bg-[#edf6ec] grid place-items-center text-[#073d25]">
+        <Link href="/" className="w-10 h-10 rounded-full bg-white/90 grid place-items-center text-[#2e1065] shadow-md">
           <ChevronLeft className="w-5 h-5" />
         </Link>
-        <h2 className="font-display font-black text-xl text-[#073d25]">EcoDex</h2>
-        <span className="px-3 py-1 rounded-full bg-[#ddf5e6] text-[#08783e] text-xs font-extrabold">{dexText}</span>
+        <h2 className="font-display font-black text-2xl text-white glow-title">EcoDex</h2>
+        <span className="px-3.5 py-1 rounded-full bg-[#3a1c72]/90 border border-[#a78bfa]/50 text-[#ffeb7a] text-xs font-extrabold">
+          {dexText}
+        </span>
       </div>
 
-      <section className="bg-white rounded-[24px] p-3 shadow-md border border-[#d9eadb]/80">
-        <div className="relative w-full aspect-[4/3] max-h-[380px] bg-[#0d231a] rounded-[20px] overflow-hidden grid place-items-center">
+      <section className="cosmic-glass rounded-[26px] p-3">
+        <div className="relative w-full aspect-[4/3] max-h-[380px] bg-[#0f0624] rounded-[20px] overflow-hidden grid place-items-center border border-[#a78bfa]/30">
           <video ref={videoRef} autoPlay playsInline muted className={camActive ? "w-full h-full object-cover" : "hidden"} />
           {previewUrl ? <img src={previewUrl} alt="ภาพที่สแกน" className="w-full h-full object-cover" /> : null}
-          {camActive ? <div className="scan-brackets" /> : null}
+          <div className="scan-brackets" />
           {!camActive && !previewUrl ? (
-            <div className="text-[#d9f3e4] text-center p-6 flex flex-col items-center gap-2">
-              <Camera className="w-8 h-8" />
+            <div className="text-[#f3ecff] text-center p-6 flex flex-col items-center gap-2 relative z-10">
+              <Camera className="w-8 h-8 text-[#ffc83d]" />
               <p className="font-bold text-sm">สแกนฉลากประหยัดไฟเบอร์ 5</p>
-              <p className="text-xs opacity-80">เปิดกล้องหลังหรืออัปโหลดภาพ (HTTPS / localhost)</p>
+              <p className="text-xs text-[#c4b5fd]">เปิดกล้องหลังหรืออัปโหลดภาพ (HTTPS / localhost)</p>
             </div>
           ) : null}
         </div>
 
         <div className="flex flex-wrap items-center justify-center gap-2 mt-3">
           {!camActive ? (
-            <button
-              type="button"
-              onClick={() => void startCam()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl btn-3d-green text-white text-xs font-bold"
-            >
+            <button type="button" onClick={() => void startCam()} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl btn-3d-gold text-xs">
               <Camera className="w-4 h-4" /> เปิดกล้อง
             </button>
           ) : (
             <button
               type="button"
               onClick={() => void captureFrame()}
-              className="w-16 h-16 rounded-full bg-white border-4 border-[#08783e] text-[#08783e] grid place-items-center shadow-lg"
+              className="w-16 h-16 rounded-full bg-[#ffc83d] border-4 border-white text-[#1c0b3d] grid place-items-center shadow-[0_0_24px_rgba(255,200,61,0.65)]"
               aria-label="ถ่ายภาพ"
             >
               <Aperture className="w-7 h-7" />
@@ -251,7 +247,7 @@ function ScanInner() {
               type="button"
               onClick={() => void toggleTorch()}
               className={`inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-bold border ${
-                torchOn ? "bg-[#ffc83d] text-[#073d25] border-[#d99b00]" : "bg-[#edf6ec] text-[#073d25] border-[#d9eadb]"
+                torchOn ? "bg-[#ffc83d] text-[#1c0b3d]" : "bg-[#3a1c72] text-white border-[#a78bfa]/40"
               }`}
             >
               <Flashlight className="w-4 h-4" /> ไฟฉาย
@@ -264,12 +260,12 @@ function ScanInner() {
                 setPreviewUrl(null);
                 setAnalysis(null);
               }}
-              className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-[#edf6ec] text-[#073d25] text-xs font-bold border border-[#d9eadb]"
+              className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-[#3a1c72] text-white text-xs font-bold border border-[#a78bfa]/40"
             >
               <RotateCcw className="w-4 h-4" /> ถ่ายใหม่
             </button>
           ) : null}
-          <label className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-br from-[#b8eaff] to-[#77d6ff] text-[#073d25] text-xs font-bold cursor-pointer shadow-xs">
+          <label className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#3a1c72] border border-[#7dd3fc]/60 text-[#7dd3fc] text-xs font-bold cursor-pointer">
             <ImagePlus className="w-4 h-4" /> อัปโหลดรูป
             <input
               type="file"
@@ -286,70 +282,64 @@ function ScanInner() {
             />
           </label>
         </div>
-        <p className="text-[11px] text-[#718f7e] text-center mt-2">
+        <p className="text-[11px] text-[#c4b5fd] text-center mt-2">
           สถานะ <strong>DISCOVERED</strong> · {linkedMissionId ? "เชื่อมกับภารกิจสำรวจวันนี้" : "ไม่นับเป็นการลดคาร์บอนโดยอัตโนมัติ"}
         </p>
       </section>
 
       {analyzing ? (
-        <div className="bg-white rounded-[24px] p-6 text-center shadow-md">
-          <img src="/assets/mascot-bird.png" alt="กำลังวิเคราะห์" className="w-20 mx-auto animate-float mb-2" />
-          <p className="text-sm font-bold text-[#073d25]">AI Vision กำลังตรวจสอบภาพและค้นหาในฐานข้อมูล กฟผ....</p>
+        <div className="cosmic-glass rounded-[24px] p-6 text-center">
+          <img src="/assets/space-bird-jetpack.png" alt="กำลังวิเคราะห์" className="w-24 mx-auto animate-float mb-2" />
+          <p className="text-sm font-bold text-white">AI Vision กำลังตรวจสอบภาพและค้นหาในฐานข้อมูล กฟผ....</p>
         </div>
       ) : analysis ? (
-        <section className="bg-white rounded-[26px] p-4.5 shadow-xl border border-[#d9eadb] -mt-5 relative z-10 animate-pop">
+        <section className="cosmic-glass rounded-[26px] p-4.5 -mt-4 relative z-10 animate-pop">
           <div className="flex items-center gap-3 mb-3">
-            <img src="/assets/mascot-bird.png" alt="น้องคูเอส" className="w-16 shrink-0" />
+            <img src="/assets/space-bird-earth.png" alt="น้องคูเอส" className="w-20 shrink-0" />
             <div>
-              <h3 className="text-base font-extrabold text-[#073d25]">
+              <h3 className="text-base font-extrabold text-white glow-title">
                 {analysis.verification.status === "exact_model" ? "พบรุ่นในฐานข้อมูล กฟผ.!" : "ตรวจสอบข้อมูลก่อนบันทึก"}
               </h3>
               <div className="flex flex-wrap gap-1.5 mt-1">
                 <span
                   className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-                    analysis.verification.status === "exact_model"
-                      ? "bg-[#ddf5e6] text-[#08783e]"
-                      : "bg-[#fff3e0] text-[#b45309]"
+                    analysis.verification.status === "exact_model" ? "bg-[#a3e635] text-[#073d25]" : "bg-[#ffc83d] text-[#1c0b3d]"
                   }`}
                 >
                   {analysis.verification.status === "exact_model" ? "ตรวจสอบรุ่นสำเร็จ" : "ต้องยืนยันข้อมูล"}
                 </span>
                 {analysis.anti_cheat.is_duplicate_image ? (
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#ffecec] text-[#dc4c4c] text-[11px] font-bold">ภาพซ้ำ</span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#ef4444] text-white text-[11px] font-bold">ภาพซ้ำ</span>
                 ) : (
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#fff8df] text-[#b47a00] text-[11px] font-bold">สูงสุด +10 XP</span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#ffeb7a] text-[#1c0b3d] text-[11px] font-extrabold">+10 XP</span>
                 )}
               </div>
             </div>
           </div>
 
           {analysis.error_message ? (
-            <div className="flex gap-2 p-3 rounded-2xl bg-[#fff8df] border border-[#ffd970] text-xs text-[#6b4800] font-semibold mb-2">
+            <div className="flex gap-2 p-3 rounded-2xl bg-[#fff6d8] border border-[#ffe08a] text-xs text-[#5c3b00] font-semibold mb-2">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{analysis.error_message}</span>
             </div>
           ) : null}
           {analysis.anti_cheat.is_duplicate_image ? (
-            <div className="flex gap-2 p-3 rounded-2xl bg-[#ffecec] border border-[#f5c2c2] text-xs text-[#8f1d1d] mb-2">
+            <div className="flex gap-2 p-3 rounded-2xl bg-[#fee2e2] text-xs text-[#7f1d1d] mb-2">
               <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{analysis.anti_cheat.note}</span>
             </div>
           ) : null}
-          <div className="flex gap-2 p-2.5 rounded-2xl bg-[#e6f8ff] border border-[#bee8fa] text-xs text-[#0b4f6c] mb-3">
-            <Database className="w-4 h-4 shrink-0 mt-0.5" />
+          <div className="flex gap-2 p-2.5 rounded-2xl bg-[#1b0b3c]/80 border border-[#a78bfa]/35 text-xs text-[#e9d5ff] mb-3">
+            <Database className="w-4 h-4 shrink-0 mt-0.5 text-[#7dd3fc]" />
             <span>
               {analysis.verification.message} ({analysis.provider}, {Math.round(analysis.vision_result.confidence * 100)}%)
             </span>
           </div>
 
-          <div className="space-y-2.5">
+          <div className="cosmic-light-card rounded-2xl p-3.5 space-y-2.5">
             <div>
-              <label className="block text-xs font-bold text-[#073d25] mb-1">ประเภทอุปกรณ์</label>
-              <select
-                value={applianceType}
-                onChange={(e) => setApplianceType(e.target.value)}
-                className="w-full min-h-[42px] px-3 rounded-xl border border-[#d9eadb] text-sm"
-              >
+              <label className="block text-xs font-bold text-[#1f0d45] mb-1">ประเภทอุปกรณ์</label>
+              <select value={applianceType} onChange={(e) => setApplianceType(e.target.value)} className="w-full min-h-[42px] px-3 rounded-xl border border-[#c4b5fd] bg-white text-sm">
                 {CATEGORIES.map((c) => (
                   <option key={c} value={c}>
                     {c}
@@ -359,53 +349,30 @@ function ScanInner() {
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="block text-xs font-bold text-[#073d25] mb-1">ยี่ห้อ (ไม่เดา)</label>
-                <input
-                  value={brand}
-                  onChange={(e) => setBrand(e.target.value)}
-                  placeholder="เช่น SAIJO DENKI"
-                  className="w-full min-h-[42px] px-3 rounded-xl border border-[#d9eadb] text-sm"
-                />
+                <label className="block text-xs font-bold text-[#1f0d45] mb-1">ยี่ห้อ (ไม่เดา)</label>
+                <input value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="เช่น SAIJO DENKI" className="w-full min-h-[42px] px-3 rounded-xl border border-[#c4b5fd] bg-white text-sm" />
               </div>
               <div>
-                <label className="block text-xs font-bold text-[#073d25] mb-1">รุ่น (ถ้ามี)</label>
-                <input
-                  value={model}
-                  onChange={(e) => setModel(e.target.value)}
-                  placeholder="เว้นว่างได้"
-                  className="w-full min-h-[42px] px-3 rounded-xl border border-[#d9eadb] text-sm"
-                />
+                <label className="block text-xs font-bold text-[#1f0d45] mb-1">รุ่น (ถ้ามี)</label>
+                <input value={model} onChange={(e) => setModel(e.target.value)} placeholder="เว้นว่างได้" className="w-full min-h-[42px] px-3 rounded-xl border border-[#c4b5fd] bg-white text-sm" />
               </div>
             </div>
             <div className="grid grid-cols-3 gap-2">
               <div>
-                <label className="block text-xs font-bold text-[#073d25] mb-1">กำลังไฟ (W)</label>
-                <input
-                  type="number"
-                  value={watt}
-                  onChange={(e) => setWatt(e.target.value)}
-                  className="w-full min-h-[42px] px-2.5 rounded-xl border border-[#d9eadb] text-sm"
-                />
+                <label className="block text-xs font-bold text-[#1f0d45] mb-1">กำลังไฟ (W)</label>
+                <input type="number" value={watt} onChange={(e) => setWatt(e.target.value)} className="w-full min-h-[42px] px-2.5 rounded-xl border border-[#c4b5fd] bg-white text-sm" />
               </div>
               <div>
-                <label className="block text-xs font-bold text-[#073d25] mb-1">เบอร์ 5</label>
-                <select
-                  value={hasLabel5}
-                  onChange={(e) => setHasLabel5(e.target.value)}
-                  className="w-full min-h-[42px] px-2 rounded-xl border border-[#d9eadb] text-sm"
-                >
+                <label className="block text-xs font-bold text-[#1f0d45] mb-1">เบอร์ 5</label>
+                <select value={hasLabel5} onChange={(e) => setHasLabel5(e.target.value)} className="w-full min-h-[42px] px-2 rounded-xl border border-[#c4b5fd] bg-white text-sm">
                   <option value="">ไม่ระบุ</option>
                   <option value="true">มี</option>
                   <option value="false">ไม่มี</option>
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-bold text-[#073d25] mb-1">ดาว</label>
-                <select
-                  value={stars}
-                  onChange={(e) => setStars(e.target.value)}
-                  className="w-full min-h-[42px] px-2 rounded-xl border border-[#d9eadb] text-sm"
-                >
+                <label className="block text-xs font-bold text-[#1f0d45] mb-1">ดาว</label>
+                <select value={stars} onChange={(e) => setStars(e.target.value)} className="w-full min-h-[42px] px-2 rounded-xl border border-[#c4b5fd] bg-white text-sm">
                   <option value="">ไม่ระบุ</option>
                   {[0, 1, 2, 3, 4, 5].map((s) => (
                     <option key={s} value={s}>
@@ -415,22 +382,14 @@ function ScanInner() {
                 </select>
               </div>
             </div>
-            <button
-              type="button"
-              disabled={confirming}
-              onClick={() => void handleConfirm()}
-              className="w-full min-h-[50px] rounded-2xl btn-3d-green text-white font-extrabold text-sm flex items-center justify-center gap-2 disabled:opacity-60"
-            >
+            <button type="button" disabled={confirming} onClick={() => void handleConfirm()} className="w-full min-h-[50px] rounded-2xl btn-3d-gold text-sm flex items-center justify-center gap-2 disabled:opacity-60">
               <BookmarkPlus className="w-5 h-5" /> {confirming ? "กำลังบันทึก..." : "ยืนยันและบันทึกลง EcoDex"}
             </button>
           </div>
         </section>
       ) : (
-        <Link
-          href="/ecodex"
-          className="w-full min-h-[54px] rounded-[18px] btn-3d-green text-white font-extrabold text-base flex items-center justify-center gap-2"
-        >
-          <BookOpen className="w-5 h-5" /> ดูสมุดสะสม ({dexText})
+        <Link href="/ecodex" className="w-full min-h-[56px] rounded-[20px] btn-3d-gold text-base flex items-center justify-center gap-2">
+          <BookOpen className="w-5 h-5 stroke-[2.5]" /> ดูสมุดสะสม ({dexText})
         </Link>
       )}
     </>
@@ -439,7 +398,7 @@ function ScanInner() {
 
 export default function ScanPage() {
   return (
-    <Suspense fallback={<div className="text-center py-12 text-sm text-[#4d6b5b]">กำลังเปิดหน้าสแกน...</div>}>
+    <Suspense fallback={<div className="text-center py-12 text-sm text-[#e9d5ff]">กำลังเปิดหน้าสแกน...</div>}>
       <ScanInner />
     </Suspense>
   );

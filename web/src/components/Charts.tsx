@@ -17,6 +17,9 @@ import type { DemoImpactResponse, EnergyRecord } from "@/lib/types";
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, LineElement, PointElement, ArcElement, Tooltip, Legend);
 
+const TICK_COLOR = "#e9d5ff";
+const GRID_COLOR = "rgba(196, 181, 253, 0.16)";
+
 export function MonthlyBillChart({ records }: { records: EnergyRecord[] }) {
   const data = {
     labels: records.map((r) => r.period_label),
@@ -24,13 +27,13 @@ export function MonthlyBillChart({ records }: { records: EnergyRecord[] }) {
       {
         label: "หน่วยไฟรวม (kWh)",
         data: records.map((r) => r.kwh_used),
-        backgroundColor: "rgba(8, 120, 62, 0.84)",
+        backgroundColor: "#a3e635",
         borderRadius: 10,
       },
       {
         label: "เฉลี่ยต่อวัน (kWh/วัน)",
         data: records.map((r) => r.daily_kwh),
-        backgroundColor: "rgba(255, 200, 61, 0.85)",
+        backgroundColor: "#ffc83d",
         borderRadius: 10,
       },
     ],
@@ -38,8 +41,11 @@ export function MonthlyBillChart({ records }: { records: EnergyRecord[] }) {
   const options: ChartOptions<"bar"> = {
     responsive: true,
     maintainAspectRatio: false,
-    plugins: { legend: { position: "bottom" } },
-    scales: { y: { beginAtZero: true } },
+    plugins: { legend: { position: "bottom", labels: { color: TICK_COLOR } } },
+    scales: {
+      x: { ticks: { color: TICK_COLOR }, grid: { display: false } },
+      y: { beginAtZero: true, ticks: { color: TICK_COLOR }, grid: { color: GRID_COLOR } },
+    },
   };
   return (
     <div className="h-[230px] w-full">
@@ -57,15 +63,18 @@ export function MissionHistoryChart({
     labels: history.map((h) => h.date.slice(5)),
     datasets: [
       { label: "สำรวจ", data: history.map((h) => h.DISCOVERY || 0), backgroundColor: "#77D6FF", borderRadius: 6 },
-      { label: "เรียนรู้", data: history.map((h) => h.KNOWLEDGE || 0), backgroundColor: "#A78BFA", borderRadius: 6 },
-      { label: "ลงมือทำ", data: history.map((h) => h.ACTION || 0), backgroundColor: "#08783E", borderRadius: 6 },
+      { label: "เรียนรู้", data: history.map((h) => h.KNOWLEDGE || 0), backgroundColor: "#C084FC", borderRadius: 6 },
+      { label: "ลงมือทำ", data: history.map((h) => h.ACTION || 0), backgroundColor: "#A3E635", borderRadius: 6 },
     ],
   };
   const options: ChartOptions<"bar"> = {
     responsive: true,
     maintainAspectRatio: false,
-    plugins: { legend: { position: "bottom" } },
-    scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true, ticks: { stepSize: 1 } } },
+    plugins: { legend: { position: "bottom", labels: { color: TICK_COLOR } } },
+    scales: {
+      x: { stacked: true, ticks: { color: TICK_COLOR }, grid: { display: false } },
+      y: { stacked: true, beginAtZero: true, ticks: { stepSize: 1, color: TICK_COLOR }, grid: { color: GRID_COLOR } },
+    },
   };
   return (
     <div className="h-[230px] w-full">
@@ -79,16 +88,19 @@ export function DemoApplianceRankingChart({ ranking }: { ranking: DemoImpactResp
   const data = {
     labels: top.map((r) => r.appliance_th),
     datasets: [
-      { label: "ศักยภาพลดไฟ (kWh/ปี)", data: top.map((r) => r.kwh_saving_yr), backgroundColor: "#08783E", borderRadius: 10 },
-      { label: "ลดคาร์บอน (kgCO2eq/ปี)", data: top.map((r) => r.co2_saving_yr), backgroundColor: "#A3E635", borderRadius: 10 },
+      { label: "ศักยภาพลดไฟ (kWh/ปี)", data: top.map((r) => r.kwh_saving_yr), backgroundColor: "#a3e635", borderRadius: 10 },
+      { label: "ลดคาร์บอน (kgCO2eq/ปี)", data: top.map((r) => r.co2_saving_yr), backgroundColor: "#ffc83d", borderRadius: 10 },
     ],
   };
   const options: ChartOptions<"bar"> = {
     indexAxis: "y",
     responsive: true,
     maintainAspectRatio: false,
-    plugins: { legend: { position: "bottom" } },
-    scales: { x: { beginAtZero: true } },
+    plugins: { legend: { position: "bottom", labels: { color: TICK_COLOR } } },
+    scales: {
+      x: { beginAtZero: true, ticks: { color: TICK_COLOR }, grid: { color: GRID_COLOR } },
+      y: { ticks: { color: TICK_COLOR }, grid: { display: false } },
+    },
   };
   return (
     <div className="h-[260px] w-full">
@@ -103,9 +115,9 @@ export function DemoLabel5Doughnut({ dist }: { dist: DemoImpactResponse["label5_
     datasets: [
       {
         data: [dist.has_label5, dist.no_label5, dist.unknown],
-        backgroundColor: ["#08783E", "#FFC83D", "#CBD5E1"],
+        backgroundColor: ["#22c55e", "#ffc83d", "#8b7eb3"],
         borderWidth: 2,
-        borderColor: "#FFFFFF",
+        borderColor: "#261050",
       },
     ],
   };
@@ -113,7 +125,7 @@ export function DemoLabel5Doughnut({ dist }: { dist: DemoImpactResponse["label5_
     responsive: true,
     maintainAspectRatio: false,
     cutout: "62%",
-    plugins: { legend: { position: "bottom" } },
+    plugins: { legend: { position: "bottom", labels: { color: TICK_COLOR } } },
   };
   return (
     <div className="h-[260px] w-full">

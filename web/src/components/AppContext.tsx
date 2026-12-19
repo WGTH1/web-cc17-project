@@ -128,10 +128,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             key={t.id}
             className={`px-4 py-2.5 rounded-2xl text-sm font-bold text-center shadow-xl animate-pop ${
               t.kind === "error"
-                ? "bg-[#dc4c4c] text-white"
+                ? "bg-[#dc4c4c] text-white border border-white/25"
                 : t.kind === "gold"
-                ? "bg-[#ffc83d] text-[#073d25]"
-                : "bg-[#073d25] text-white"
+                ? "bg-[#ffc83d] text-[#1c0b3d] border border-[#ffeb7a]"
+                : "bg-[#2b125a]/95 text-[#f8f1ff] border border-[#a78bfa]/60 backdrop-blur-md"
             }`}
           >
             {t.message}

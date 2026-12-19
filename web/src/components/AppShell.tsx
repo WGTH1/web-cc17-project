@@ -31,25 +31,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { ready, bootError, totalXp, openCoach, retryBoot } = useApp();
 
   return (
-    <div className="w-full max-w-[520px] lg:max-w-[1060px] mx-auto min-h-screen bg-[#f5faf3] lg:bg-transparent shadow-[0_0_40px_rgba(7,61,37,0.08)] lg:shadow-none pb-24 lg:pb-28 relative">
-      {/* Persistent Top Header */}
-      <header className="sticky top-0 z-40 flex items-center justify-between px-4 py-3 bg-[#f5faf3]/90 backdrop-blur-md border-b border-[#d9eadb]/80 lg:rounded-b-3xl lg:mx-3 lg:px-6 lg:border lg:border-t-0">
-        <Link href="/" className="flex items-center gap-2.5">
-          <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#08783e] to-[#15a35a] text-white grid place-items-center shadow-md">
+    <div className="relative z-10 w-full max-w-[520px] lg:max-w-[1060px] mx-auto min-h-screen pb-24 lg:pb-28">
+      {/* Cosmic Click Camp 17 Top Header */}
+      <header className="sticky top-0 z-40 flex items-center justify-between px-4 py-2.5 bg-[#190a36]/80 backdrop-blur-md border-b border-[#a78bfa]/25 lg:rounded-b-3xl lg:mx-3 lg:px-6 lg:border lg:border-t-0">
+        <Link href="/" className="flex items-center gap-2">
+          <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#a3e635] via-[#22c55e] to-[#08783e] text-[#073d25] grid place-items-center shadow-[0_0_16px_rgba(163,230,53,0.45)]">
             <Leaf className="w-5 h-5" />
           </span>
-          <span className="flex flex-col leading-tight">
-            <span className="font-display font-black text-lg text-[#073d25] tracking-tight">EcoQuest</span>
-            <span className="text-[11px] font-semibold text-[#4d6b5b]">Click Camp 17 · Next.js</span>
+          <span className="flex flex-col leading-none">
+            <span className="text-[10px] font-black tracking-wider uppercase text-[#ffc83d]">CLICK CAMP 17</span>
+            <span className="font-display font-black text-xl eco-wordmark tracking-tight leading-tight">EcoQuest</span>
           </span>
         </Link>
 
         <div className="flex items-center gap-2">
           <Link
             href="/profile"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-br from-[#fff5c8] to-[#ffc83d] text-[#073d25] font-display font-extrabold text-sm shadow-sm active:scale-95 transition"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-b from-[#ffeb7a] to-[#ffc83d] text-[#1c0b3d] font-display font-black text-sm shadow-[0_0_16px_rgba(255,200,61,0.4)] active:scale-95 transition"
           >
-            <span className="w-4 h-4 rounded-full bg-[#f59e0b] text-white grid place-items-center">
+            <span className="w-4 h-4 rounded-full bg-[#d98800] text-white grid place-items-center">
               <Star className="w-2.5 h-2.5 fill-white" />
             </span>
             <span>{totalXp.toLocaleString("th-TH")}</span>
@@ -60,7 +60,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             type="button"
             onClick={openCoach}
             aria-label="AI Coach"
-            className="w-9 h-9 rounded-full bg-white text-[#08783e] border border-[#d9eadb] shadow-sm grid place-items-center active:scale-95 transition"
+            className="w-9 h-9 rounded-full bg-[#3a1c72]/85 text-[#ffeb7a] border border-[#a78bfa]/40 shadow-sm grid place-items-center active:scale-95 transition"
           >
             <MessageCircleHeart className="w-4.5 h-4.5" />
           </button>
@@ -68,9 +68,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Link
             href="/profile"
             aria-label="โปรไฟล์"
-            className="w-10 h-10 rounded-full p-0.5 bg-gradient-to-br from-[#a3e635] to-[#77d6ff] shadow-sm overflow-hidden active:scale-95 transition"
+            className="w-10 h-10 rounded-full p-0.5 bg-gradient-to-br from-[#ffc83d] via-[#a3e635] to-[#77d6ff] shadow-[0_0_14px_rgba(119,214,255,0.45)] overflow-hidden active:scale-95 transition"
           >
-            <img src="/assets/mascot-avatar.jpg" alt="อวาตาร์" className="w-full h-full object-cover rounded-full bg-[#e1f5ec]" />
+            <img src="/assets/mascot-avatar.jpg" alt="อวาตาร์" className="w-full h-full object-cover rounded-full bg-[#2a1058]" />
           </Link>
         </div>
       </header>
@@ -78,20 +78,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Main Content */}
       <main className="px-3.5 py-3.5 lg:px-4 lg:py-5 flex flex-col gap-3.5 lg:gap-4">
         {!ready ? (
-          <div className="flex flex-col items-center justify-center py-20 gap-3 text-[#4d6b5b] font-semibold">
-            <img src="/assets/mascot-bird.png" alt="น้องคูเอส" className="w-28 animate-float" />
-            <p>กำลังเตรียมเกาะพลังงานสีเขียว...</p>
+          <div className="flex flex-col items-center justify-center py-20 gap-3 text-[#e9d5ff] font-semibold">
+            <img src="/assets/space-bird-jetpack.png" alt="น้องคูเอส" className="w-28 animate-float" />
+            <p>กำลังเตรียมยาน EcoQuest สู่ห้วงอวกาศ...</p>
           </div>
         ) : bootError ? (
-          <div className="bg-white rounded-[24px] p-6 text-center shadow-md border border-[#d9eadb]">
-            <img src="/assets/mascot-bird.png" alt="น้องคูเอส" className="w-24 mx-auto mb-2" />
-            <h2 className="text-base font-extrabold text-[#dc4c4c]">เชื่อมต่อ Backend ไม่สำเร็จ</h2>
-            <p className="text-xs text-[#4d6b5b] mt-1">{bootError}</p>
-            <p className="text-[11px] text-[#718f7e] mt-1">ตรวจสอบว่า FastAPI กำลังรันที่พอร์ต 8000 (run.bat)</p>
+          <div className="cosmic-glass rounded-[24px] p-6 text-center">
+            <img src="/assets/space-bird-jetpack.png" alt="น้องคูเอส" className="w-24 mx-auto mb-2" />
+            <h2 className="text-base font-extrabold text-[#ff9b9b]">เชื่อมต่อ Backend ไม่สำเร็จ</h2>
+            <p className="text-xs text-[#e9d5ff] mt-1">{bootError}</p>
             <button
               type="button"
               onClick={retryBoot}
-              className="mt-4 inline-flex items-center gap-1.5 px-5 py-2.5 rounded-2xl btn-3d-green text-white text-sm font-bold"
+              className="mt-4 inline-flex items-center gap-1.5 px-5 py-2.5 rounded-2xl btn-3d-gold text-sm"
             >
               <RefreshCw className="w-4 h-4" /> ลองใหม่
             </button>
@@ -101,18 +100,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
       </main>
 
-      {/* Desktop Floating AI Coach Button (hidden on mobile so CTA cards stay spotless) */}
+      {/* Desktop Floating AI Coach Button */}
       <button
         type="button"
         onClick={openCoach}
-        className="hidden lg:flex fixed right-6 bottom-6 z-40 items-center gap-2 pl-1.5 pr-4 py-1.5 rounded-full bg-white border-2 border-[#77d6ff] shadow-xl hover:scale-[1.03] transition"
+        className="hidden lg:flex fixed right-6 bottom-6 z-40 items-center gap-2 pl-1.5 pr-4 py-1.5 rounded-full cosmic-glass border-[#ffc83d]/70 shadow-2xl hover:scale-[1.03] transition"
       >
-        <img src="/assets/mascot-bird.png" alt="น้องคูเอส" className="w-9 h-9 object-contain" />
-        <span className="font-display font-extrabold text-xs text-[#073d25]">AI Coach</span>
+        <img src="/assets/space-bird-jetpack.png" alt="น้องคูเอส" className="w-10 h-10 object-contain" />
+        <span className="font-display font-extrabold text-xs text-[#ffeb7a]">AI Coach</span>
       </button>
 
-      {/* 5-Item Bottom Navigation */}
-      <nav className="fixed bottom-0 lg:bottom-3.5 left-1/2 -translate-x-1/2 w-full max-w-[520px] lg:max-w-[560px] h-[74px] px-2 lg:px-4 bg-white/95 backdrop-blur-md border-t lg:border border-[#d9eadb] lg:rounded-[26px] shadow-[0_-8px_24px_rgba(7,61,37,0.08)] grid grid-cols-5 items-center z-50">
+      {/* Cosmic Bottom Navigation with Glowing Golden Center Scan Orb */}
+      <nav className="fixed bottom-0 lg:bottom-3.5 left-1/2 -translate-x-1/2 w-full max-w-[520px] lg:max-w-[560px] h-[74px] px-2 lg:px-4 bg-[#170933]/95 backdrop-blur-lg border-t lg:border border-[#a78bfa]/35 lg:rounded-[26px] shadow-[0_-8px_28px_rgba(7,1,22,0.55)] grid grid-cols-5 items-center z-50">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const active =
@@ -122,10 +121,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           if (item.isScan) {
             return (
               <Link key={item.href} href={item.href} className="flex flex-col items-center -mt-6">
-                <span className="w-[58px] h-[58px] rounded-full bg-gradient-to-br from-[#10a357] to-[#08783e] text-white border-4 border-white shadow-[0_8px_20px_rgba(8,120,62,0.38)] grid place-items-center active:scale-95 transition">
-                  <Icon className="w-6 h-6" />
+                <span className="w-[60px] h-[60px] rounded-full bg-gradient-to-b from-[#ffeb7a] via-[#ffc83d] to-[#e59400] text-[#1c0b3d] border-4 border-[#170933] shadow-[0_0_24px_rgba(255,200,61,0.65)] grid place-items-center active:scale-95 transition">
+                  <Icon className="w-6 h-6 stroke-[2.5]" />
                 </span>
-                <span className="text-[11px] font-bold text-[#073d25] mt-0.5">{item.label}</span>
+                <span className="text-[11px] font-extrabold text-[#ffeb7a] mt-0.5">{item.label}</span>
               </Link>
             );
           }
@@ -134,7 +133,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               key={item.href}
               href={item.href}
               className={`flex flex-col items-center justify-center gap-0.5 py-1 rounded-2xl text-[11px] font-bold transition ${
-                active ? "text-[#08783e]" : "text-[#718f7e]"
+                active ? "text-[#ffc83d]" : "text-[#d8cef2]/80 hover:text-white"
               }`}
             >
               <Icon className="w-5 h-5" />

@@ -1,44 +1,64 @@
 @import "tailwindcss";
 
 :root {
-  --green-primary: #08783e;
+  --cc-purple: #5b2bb5;
+  --cc-deep: #15092d;
+  --cc-mid: #2c135d;
+  --green-primary: #22c55e;
   --green-dark: #073d25;
   --lime: #a3e635;
-  --bg: #f5faf3;
-  --surface: #ffffff;
-  --surface-soft: #edf6ec;
   --gold: #ffc83d;
-  --gold-dark: #b47a00;
+  --gold-deep: #d98800;
   --sky: #77d6ff;
-  --border: #d9eadb;
+  --lavender-text: #f8f1ff;
 }
 
 @theme inline {
   --font-sans: var(--font-noto-thai), system-ui, sans-serif;
   --font-display: var(--font-nunito), var(--font-noto-thai), sans-serif;
-  --color-eco-green: #08783e;
-  --color-eco-dark: #073d25;
-  --color-eco-lime: #a3e635;
-  --color-eco-bg: #f5faf3;
-  --color-eco-gold: #ffc83d;
-  --color-eco-sky: #77d6ff;
 }
 
 html,
 body {
-  background: radial-gradient(circle at top right, #dff6ff 0%, #f5faf3 38%, #eaf7e9 100%);
-  color: #102a1d;
+  background:
+    radial-gradient(circle at 18% 12%, rgba(168, 85, 247, 0.42) 0%, transparent 42%),
+    radial-gradient(circle at 86% 24%, rgba(99, 102, 241, 0.36) 0%, transparent 38%),
+    radial-gradient(circle at 50% 88%, rgba(91, 43, 181, 0.45) 0%, transparent 48%),
+    linear-gradient(180deg, #160930 0%, #2a1058 36%, #1f1149 70%, #120826 100%);
+  background-attachment: fixed;
+  color: #f8f1ff;
   overflow-x: hidden;
   min-height: 100vh;
 }
 
+/* Subtle twinkling cosmic starfield overlay */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background-image:
+    radial-gradient(1.5px 1.5px at 14% 18%, rgba(255, 255, 255, 0.9), transparent),
+    radial-gradient(2px 2px at 28% 42%, rgba(233, 213, 255, 0.85), transparent),
+    radial-gradient(1.5px 1.5px at 44% 12%, rgba(255, 255, 255, 0.8), transparent),
+    radial-gradient(2px 2px at 66% 28%, rgba(255, 224, 102, 0.75), transparent),
+    radial-gradient(1.5px 1.5px at 78% 15%, rgba(255, 255, 255, 0.9), transparent),
+    radial-gradient(1.5px 1.5px at 88% 58%, rgba(167, 243, 208, 0.7), transparent),
+    radial-gradient(2px 2px at 12% 72%, rgba(255, 255, 255, 0.7), transparent),
+    radial-gradient(1.5px 1.5px at 56% 80%, rgba(216, 180, 254, 0.8), transparent),
+    radial-gradient(1.5px 1.5px at 34% 88%, rgba(255, 255, 255, 0.65), transparent),
+    radial-gradient(2px 2px at 92% 84%, rgba(255, 224, 102, 0.7), transparent);
+  opacity: 0.75;
+}
+
 @keyframes floatBob {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-8px); }
+  0%, 100% { transform: translateY(0) rotate(-1deg); }
+  50% { transform: translateY(-9px) rotate(1deg); }
 }
 
 @keyframes scanLaser {
-  0%, 100% { top: 8%; opacity: 0.65; }
+  0%, 100% { top: 8%; opacity: 0.7; }
   50% { top: 88%; opacity: 1; }
 }
 
@@ -64,13 +84,53 @@ body {
   animation: slideUp 0.24s ease;
 }
 
+/* Signature Cosmic Click Camp 17 glossy GOLDEN 3D button */
+.btn-3d-gold,
 .btn-3d-green {
-  background: linear-gradient(180deg, #0d924d 0%, #08783e 100%);
-  box-shadow: 0 4px 0 #073d25, 0 8px 18px rgba(8, 120, 62, 0.24);
+  background: linear-gradient(180deg, #ffeb7a 0%, #ffc83d 55%, #f5a600 100%);
+  color: #1c0b3d;
+  font-weight: 800;
+  box-shadow: 0 5px 0 #a36200, 0 10px 26px rgba(255, 200, 61, 0.38);
+  transition: transform 0.12s ease, filter 0.15s ease;
 }
 
+.btn-3d-gold:hover:not(:disabled),
+.btn-3d-green:hover:not(:disabled) {
+  filter: brightness(1.05);
+}
+
+.btn-3d-gold:active:not(:disabled),
 .btn-3d-green:active:not(:disabled) {
   transform: translateY(2px);
+}
+
+/* Deep royal purple glass cards matching Click Camp 17 cosmic mockup */
+.cosmic-glass {
+  background: linear-gradient(180deg, rgba(58, 28, 114, 0.78) 0%, rgba(36, 17, 75, 0.84) 100%);
+  border: 1.5px solid rgba(167, 139, 250, 0.38);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 12px 30px rgba(8, 2, 24, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+/* Crisp lavender-white quest/goal cards that pop vividly on purple space */
+.cosmic-light-card {
+  background: linear-gradient(180deg, #ffffff 0%, #f4eeff 100%);
+  color: #1f0d45;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 10px 26px rgba(10, 2, 30, 0.38);
+}
+
+.glow-title {
+  text-shadow: 0 2px 16px rgba(196, 181, 253, 0.65), 0 0 2px rgba(255, 255, 255, 0.6);
+}
+
+.eco-wordmark {
+  background: linear-gradient(180deg, #eaff78 0%, #a3e635 48%, #22c55e 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.45));
 }
 
 .scan-brackets {
@@ -78,14 +138,14 @@ body {
   inset: 14%;
   pointer-events: none;
   background:
-    linear-gradient(to right, #fff 4px, transparent 4px) 0 0,
-    linear-gradient(to bottom, #fff 4px, transparent 4px) 0 0,
-    linear-gradient(to left, #fff 4px, transparent 4px) 100% 0,
-    linear-gradient(to bottom, #fff 4px, transparent 4px) 100% 0,
-    linear-gradient(to right, #fff 4px, transparent 4px) 0 100%,
-    linear-gradient(to top, #fff 4px, transparent 4px) 0 100%,
-    linear-gradient(to left, #fff 4px, transparent 4px) 100% 100%,
-    linear-gradient(to top, #fff 4px, transparent 4px) 100% 100%;
+    linear-gradient(to right, #ffc83d 4px, transparent 4px) 0 0,
+    linear-gradient(to bottom, #ffc83d 4px, transparent 4px) 0 0,
+    linear-gradient(to left, #ffc83d 4px, transparent 4px) 100% 0,
+    linear-gradient(to bottom, #ffc83d 4px, transparent 4px) 100% 0,
+    linear-gradient(to right, #ffc83d 4px, transparent 4px) 0 100%,
+    linear-gradient(to top, #ffc83d 4px, transparent 4px) 0 100%,
+    linear-gradient(to left, #ffc83d 4px, transparent 4px) 100% 100%,
+    linear-gradient(to top, #ffc83d 4px, transparent 4px) 100% 100%;
   background-repeat: no-repeat;
   background-size: 28px 28px;
 }
@@ -97,8 +157,8 @@ body {
   right: 2%;
   height: 3px;
   border-radius: 999px;
-  background: linear-gradient(90deg, transparent, #a3e635, #77d6ff, #a3e635, transparent);
-  box-shadow: 0 0 14px #a3e635;
+  background: linear-gradient(90deg, transparent, #a3e635, #5eead4, #a3e635, transparent);
+  box-shadow: 0 0 16px #a3e635;
   animation: scanLaser 2.2s ease-in-out infinite;
 }
 

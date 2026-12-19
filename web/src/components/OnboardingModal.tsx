@@ -32,7 +32,7 @@ export function OnboardingModal() {
       const payload = skipped
         ? { onboarding_completed: true }
         : {
-            display_name: name.trim() || "นักสำรวจพลังงาน",
+            display_name: name.trim() || "นักสำรวจอวกาศ",
             home_type: homeType,
             goals,
             appliances: appliances.map((a) => ({ appliance_th: a, quantity: 1 })),
@@ -41,7 +41,7 @@ export function OnboardingModal() {
       await ecoApi.updateProfile(payload);
       await refreshUser();
       completeOnboarding();
-      toast(skipped ? "พร้อมเริ่มเล่น EcoQuest แล้ว!" : "บันทึกโปรไฟล์เรียบร้อย เริ่มภารกิจกันเลย!");
+      toast(skipped ? "พร้อมทะยานสู่ EcoQuest!" : "บันทึกโปรไฟล์เรียบร้อย เริ่มภารกิจกันเลย!");
     } catch (e) {
       toast((e as Error).message, "error");
     } finally {
@@ -50,13 +50,13 @@ export function OnboardingModal() {
   }
 
   return (
-    <div className="fixed inset-0 z-[100] bg-gradient-to-b from-[#dff6ff] via-[#f5faf3] to-[#e8f7e8] flex items-center justify-center p-4 overflow-y-auto">
-      <div className="w-full max-w-[460px] bg-white rounded-[28px] p-6 shadow-2xl animate-pop">
+    <div className="fixed inset-0 z-[100] bg-gradient-to-b from-[#160930] via-[#2b1058] to-[#120826] flex items-center justify-center p-4 overflow-y-auto">
+      <div className="w-full max-w-[460px] cosmic-light-card rounded-[28px] p-6 shadow-2xl animate-pop">
         <div className="flex gap-1.5 mb-4">
           {[0, 1, 2].map((i) => (
             <span
               key={i}
-              className={`flex-1 h-1.5 rounded-full ${i <= step ? "bg-[#08783e]" : "bg-[#d9eadb]"}`}
+              className={`flex-1 h-1.5 rounded-full ${i <= step ? "bg-[#5b2bb5]" : "bg-[#e2d9f3]"}`}
             />
           ))}
         </div>
@@ -64,22 +64,23 @@ export function OnboardingModal() {
         {step === 0 ? (
           <div>
             <div className="text-center">
-              <img src="/assets/mascot-bird.png" alt="น้องคูเอส" className="w-28 mx-auto mb-2 animate-float" />
-              <h2 className="text-xl font-extrabold text-[#073d25]">ยินดีต้อนรับสู่ EcoQuest!</h2>
-              <p className="text-sm text-[#4d6b5b] mt-1 mb-4">เล่นสนุกทุกวัน ประหยัดไฟได้จริง — ไม่ใช้ GPS ไม่ต้องกรอกที่อยู่</p>
+              <img src="/assets/space-bird-jetpack.png" alt="น้องคูเอส" className="w-32 mx-auto mb-2 animate-float" />
+              <span className="text-[11px] font-black tracking-wider text-[#5b2bb5] uppercase">CLICK CAMP 17</span>
+              <h2 className="text-xl font-extrabold text-[#1f0d45]">ยินดีต้อนรับสู่ EcoQuest!</h2>
+              <p className="text-sm text-[#4c3775] mt-1 mb-4">ลุยภารกิจประหยัดพลังงาน — ไม่ใช้ GPS ไม่ต้องกรอกที่อยู่</p>
             </div>
             <div className="mb-3">
-              <label className="block text-xs font-bold text-[#073d25] mb-1">ตั้งชื่อผู้เล่นของคุณ</label>
+              <label className="block text-xs font-bold text-[#1f0d45] mb-1">ตั้งชื่อนักบินอวกาศของคุณ</label>
               <input
                 type="text"
                 maxLength={40}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="เช่น มินต์สายกรีน"
-                className="w-full min-h-[44px] px-3 rounded-2xl border border-[#d9eadb] text-sm outline-none focus:border-[#08783e]"
+                placeholder="เช่น กัปตันมินต์"
+                className="w-full min-h-[44px] px-3 rounded-2xl border border-[#c4b5fd] bg-white text-[#1f0d45] text-sm outline-none focus:border-[#5b2bb5]"
               />
             </div>
-            <label className="block text-xs font-bold text-[#073d25] mb-1.5">ประเภทที่อยู่อาศัย</label>
+            <label className="block text-xs font-bold text-[#1f0d45] mb-1.5">ประเภทที่อยู่อาศัย</label>
             <div className="grid grid-cols-2 gap-2 mb-4">
               {HOME_TYPES.map((ht) => (
                 <button
@@ -88,8 +89,8 @@ export function OnboardingModal() {
                   onClick={() => setHomeType(ht)}
                   className={`px-3 py-2.5 rounded-2xl border text-xs font-bold transition ${
                     homeType === ht
-                      ? "bg-[#e2f7e9] border-[#08783e] text-[#08783e]"
-                      : "bg-white border-[#d9eadb] text-[#102a1d]"
+                      ? "bg-[#ede9fe] border-[#5b2bb5] text-[#5b2bb5]"
+                      : "bg-white border-[#ddd6fe] text-[#1f0d45]"
                   }`}
                 >
                   {ht}
@@ -99,8 +100,8 @@ export function OnboardingModal() {
           </div>
         ) : step === 1 ? (
           <div>
-            <h2 className="text-lg font-extrabold text-[#073d25]">เลือกเครื่องใช้ไฟฟ้าที่มีอยู่</h2>
-            <p className="text-xs text-[#4d6b5b] mb-3">AI จะเลือกภารกิจให้ตรงของจริง (ถ้าไม่เลือกแอร์ จะไม่เสนอภารกิจแอร์)</p>
+            <h2 className="text-lg font-extrabold text-[#1f0d45]">เลือกเครื่องใช้ไฟฟ้าที่มีอยู่</h2>
+            <p className="text-xs text-[#4c3775] mb-3">AI จะเลือกภารกิจให้ตรงของจริง (ถ้าไม่เลือกแอร์ จะไม่เสนอภารกิจแอร์)</p>
             <div className="grid grid-cols-2 gap-2 mb-4">
               {choices.map((ap) => {
                 const active = appliances.includes(ap);
@@ -111,8 +112,8 @@ export function OnboardingModal() {
                     onClick={() => toggleItem(appliances, setAppliances, ap)}
                     className={`px-2.5 py-2.5 rounded-2xl border text-xs font-bold transition ${
                       active
-                        ? "bg-[#e2f7e9] border-[#08783e] text-[#08783e]"
-                        : "bg-white border-[#d9eadb] text-[#102a1d]"
+                        ? "bg-[#ede9fe] border-[#5b2bb5] text-[#5b2bb5]"
+                        : "bg-white border-[#ddd6fe] text-[#1f0d45]"
                     }`}
                   >
                     {ap}
@@ -123,8 +124,8 @@ export function OnboardingModal() {
           </div>
         ) : (
           <div>
-            <h2 className="text-lg font-extrabold text-[#073d25]">เป้าหมายพลังงานของคุณ</h2>
-            <p className="text-xs text-[#4d6b5b] mb-3">เลือกได้มากกว่า 1 ข้อ</p>
+            <h2 className="text-lg font-extrabold text-[#1f0d45]">เป้าหมายพลังงานของคุณ</h2>
+            <p className="text-xs text-[#4c3775] mb-3">เลือกได้มากกว่า 1 ข้อ</p>
             <div className="grid grid-cols-2 gap-2 mb-3">
               {GOAL_OPTIONS.map((g) => {
                 const active = goals.includes(g.id);
@@ -135,8 +136,8 @@ export function OnboardingModal() {
                     onClick={() => toggleItem(goals, setGoals, g.id)}
                     className={`px-3 py-3 rounded-2xl border text-xs font-bold transition ${
                       active
-                        ? "bg-[#e2f7e9] border-[#08783e] text-[#08783e]"
-                        : "bg-white border-[#d9eadb] text-[#102a1d]"
+                        ? "bg-[#ede9fe] border-[#5b2bb5] text-[#5b2bb5]"
+                        : "bg-white border-[#ddd6fe] text-[#1f0d45]"
                     }`}
                   >
                     {g.label}
@@ -144,7 +145,7 @@ export function OnboardingModal() {
                 );
               })}
             </div>
-            <div className="flex gap-2 items-start p-3 rounded-2xl bg-[#e6f8ff] border border-[#bee8fa] text-xs text-[#0b4f6c] mb-4">
+            <div className="flex gap-2 items-start p-3 rounded-2xl bg-[#ede9fe] border border-[#c4b5fd] text-xs text-[#3b0764] mb-4">
               <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
               <span>ข้อมูลเก็บแยกตามบัญชีผู้เล่น ไม่บังคับอัปโหลดบิลค่าไฟ</span>
             </div>
@@ -156,7 +157,7 @@ export function OnboardingModal() {
             <button
               type="button"
               onClick={() => setStep((s) => s - 1)}
-              className="px-4 py-3 rounded-2xl bg-[#edf6ec] text-[#073d25] font-bold text-sm"
+              className="px-4 py-3 rounded-2xl bg-[#ede9fe] text-[#3b0764] font-bold text-sm"
             >
               ย้อนกลับ
             </button>
@@ -165,7 +166,7 @@ export function OnboardingModal() {
               type="button"
               disabled={saving}
               onClick={() => void finish(true)}
-              className="px-4 py-3 rounded-2xl bg-[#edf6ec] text-[#073d25] font-bold text-sm"
+              className="px-4 py-3 rounded-2xl bg-[#ede9fe] text-[#3b0764] font-bold text-sm"
             >
               ข้ามไปก่อน
             </button>
@@ -174,9 +175,9 @@ export function OnboardingModal() {
             type="button"
             disabled={saving}
             onClick={() => (step < 2 ? setStep((s) => s + 1) : void finish(false))}
-            className="flex-1 py-3 rounded-2xl btn-3d-green text-white font-bold text-sm disabled:opacity-60"
+            className="flex-1 py-3 rounded-2xl btn-3d-gold text-sm disabled:opacity-60"
           >
-            {step < 2 ? "ถัดไป" : saving ? "กำลังบันทึก..." : "เริ่มผจญภัยเลย!"}
+            {step < 2 ? "ถัดไป" : saving ? "กำลังบันทึก..." : "ปล่อยยานเลย!"}
           </button>
         </div>
       </div>

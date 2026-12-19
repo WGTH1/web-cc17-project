@@ -11,11 +11,11 @@ import {
   CookingPot,
   Fan,
   Gift,
-  Leaf,
   Lightbulb,
   Refrigerator,
   Repeat2,
   ScanLine,
+  Sparkles,
   Sprout,
   Sun,
   Tv,
@@ -80,8 +80,8 @@ export default function QuestsPage() {
 
   if (!data) {
     return (
-      <div className="flex flex-col items-center justify-center py-16 gap-3 text-[#4d6b5b] font-semibold">
-        <img src="/assets/mascot-bird.png" alt="กำลังโหลด" className="w-24 animate-float" />
+      <div className="flex flex-col items-center justify-center py-16 gap-3 text-[#e9d5ff] font-semibold">
+        <img src="/assets/space-bird-jetpack.png" alt="กำลังโหลด" className="w-24 animate-float" />
         <p>กำลังโหลดภารกิจประจำวัน...</p>
       </div>
     );
@@ -94,7 +94,7 @@ export default function QuestsPage() {
       label: "สำรวจ",
       icon: Binoculars,
       hint: `โควตา ${goal.discovery_xp_earned}/${goal.discovery_xp_cap} XP`,
-      boxCls: "bg-[#eaf8ec] border-[#c8ebd0]",
+      badgeBg: "bg-[#22c55e] text-[#073d25]",
       iconBg: "bg-[#dcfce7] text-[#08783e]",
     },
     {
@@ -102,7 +102,7 @@ export default function QuestsPage() {
       label: "เรียนรู้",
       icon: BookOpen,
       hint: "+10 XP/ข้อ",
-      boxCls: "bg-[#e9f6ff] border-[#c4e6fb]",
+      badgeBg: "bg-[#7dd3fc] text-[#0c4a6e]",
       iconBg: "bg-[#e0f2fe] text-[#0284c7]",
     },
     {
@@ -110,7 +110,7 @@ export default function QuestsPage() {
       label: "ลงมือทำ",
       icon: Sprout,
       hint: "+20 XP/ข้อ",
-      boxCls: "bg-[#f2fce6] border-[#d4f0ae]",
+      badgeBg: "bg-[#a3e635] text-[#1a2e05]",
       iconBg: "bg-[#ecfccb] text-[#3f6212]",
     },
   ];
@@ -189,24 +189,24 @@ export default function QuestsPage() {
   return (
     <>
       <div className="text-center">
-        <h2 className="flex items-center justify-center gap-2 text-2xl font-extrabold text-[#073d25]">
-          <Leaf className="w-5 h-5 text-[#a3e635]" />
+        <h2 className="flex items-center justify-center gap-2 text-2xl font-extrabold text-white glow-title">
+          <Sparkles className="w-5 h-5 text-[#ffc83d]" />
           ภารกิจวันนี้
-          <Leaf className="w-5 h-5 text-[#a3e635] -scale-x-100" />
+          <Sparkles className="w-5 h-5 text-[#ffc83d]" />
         </h2>
         <div className="flex flex-wrap justify-center gap-2 my-2">
-          <span className="px-3.5 py-1 rounded-full bg-[#ddf5e6] text-[#08783e] text-xs font-extrabold">
+          <span className="px-3.5 py-1 rounded-full bg-white/95 text-[#2e1065] text-xs font-extrabold shadow-sm">
             เลือก {goal.target_count} จาก {missions.length}
           </span>
-          <span className="inline-flex items-center gap-1 px-3.5 py-1 rounded-full bg-gradient-to-br from-[#ffe27a] to-[#ffc83d] text-[#073d25] text-xs font-extrabold">
+          <span className="inline-flex items-center gap-1 px-3.5 py-1 rounded-full bg-gradient-to-br from-[#ffeb7a] to-[#ffc83d] text-[#1c0b3d] text-xs font-extrabold shadow-md">
             <Gift className="w-3.5 h-3.5" /> +{goal.bonus_xp} XP
           </span>
         </div>
-        <p className="text-xs font-bold text-[#4d6b5b]">
+        <p className="text-xs font-bold text-[#e9d5ff]">
           ลงมือทำอย่างน้อย 1 ข้อ · สำเร็จแล้ว {goal.display_completed}/{goal.target_count} · รีเซ็ต 00:00 น.
         </p>
         {goal.needs_action_for_bonus ? (
-          <div className="mt-2 p-3 rounded-2xl bg-[#fff8df] border border-[#ffd970] text-xs font-bold text-[#6b4800]">
+          <div className="mt-2 p-3 rounded-2xl bg-[#fff6d8] border border-[#ffe08a] text-xs font-bold text-[#5c3b00]">
             ต้องทำ Action Quest อย่างน้อย 1 ข้อเพื่อปลดล็อกโบนัส +{goal.bonus_xp} XP!
           </div>
         ) : null}
@@ -218,12 +218,12 @@ export default function QuestsPage() {
           const list = missions.filter((m) => m.mission_type === g.key);
           if (!list.length) return null;
           return (
-            <section key={g.key} className={`rounded-[22px] p-3 border-[1.5px] flex flex-col gap-2 ${g.boxCls}`}>
+            <section key={g.key} className="cosmic-glass rounded-[22px] p-3 flex flex-col gap-2">
               <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/90 text-xs font-extrabold text-[#073d25]">
+                <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold ${g.badgeBg}`}>
                   <GroupIcon className="w-3.5 h-3.5" /> {g.label}
                 </span>
-                <span className="text-[11px] font-bold text-[#4d6b5b]">{g.hint}</span>
+                <span className="text-[11px] font-bold text-[#e9d5ff]">{g.hint}</span>
               </div>
               {list.map((m) => {
                 const done = m.status === "COMPLETED";
@@ -233,11 +233,11 @@ export default function QuestsPage() {
                     key={m.daily_mission_id}
                     type="button"
                     onClick={() => setDetail(m)}
-                    className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-[17px] bg-white text-left shadow-xs border-2 transition active:scale-[0.985] ${
+                    className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-[17px] bg-white/97 text-left shadow-md border-2 transition active:scale-[0.985] ${
                       featured
-                        ? "border-[#a3e635] ring-2 ring-[#a3e635]/30"
+                        ? "border-[#ffc83d] ring-2 ring-[#ffc83d]/40"
                         : done
-                        ? "border-[#b7e4c4] bg-[#f7fcf8]"
+                        ? "border-[#4ade80] bg-[#f4fef6]"
                         : "border-transparent"
                     }`}
                   >
@@ -245,8 +245,8 @@ export default function QuestsPage() {
                       <QuestRowIcon mission={m} />
                     </span>
                     <span className="flex-1 min-w-0">
-                      <span className="block text-sm font-bold text-[#073d25] leading-snug">{m.title}</span>
-                      <span className="block text-[11px] text-[#4d6b5b] mt-0.5">
+                      <span className="block text-sm font-bold text-[#1f0d45] leading-snug">{m.title}</span>
+                      <span className="block text-[11px] text-[#4c3775] mt-0.5">
                         {done
                           ? "บันทึกสำเร็จแล้ว"
                           : m.impact
@@ -260,10 +260,10 @@ export default function QuestsPage() {
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 shrink-0">
-                        <span className="px-2.5 py-1 rounded-full bg-gradient-to-br from-[#ffe58f] to-[#ffc83d] text-[#073d25] text-[11px] font-extrabold">
+                        <span className="px-2.5 py-1 rounded-full bg-gradient-to-br from-[#ffeb7a] to-[#ffc83d] text-[#1c0b3d] text-[11px] font-extrabold">
                           +{m.effective_xp_reward} XP
                         </span>
-                        <ChevronRight className="w-4 h-4 text-[#718f7e]" />
+                        <ChevronRight className="w-4 h-4 text-[#6d28d9]" />
                       </span>
                     )}
                   </button>
@@ -278,62 +278,49 @@ export default function QuestsPage() {
         type="button"
         disabled={goal.swaps_remaining <= 0}
         onClick={() => setSwapPickerOpen(true)}
-        className="w-full min-h-[52px] rounded-[18px] bg-white border-[1.5px] border-[#08783e] text-[#073d25] font-extrabold text-sm flex items-center justify-center gap-2 disabled:opacity-50"
+        className="w-full min-h-[54px] rounded-[20px] btn-3d-gold text-base flex items-center justify-center gap-2 disabled:opacity-50"
       >
-        <Repeat2 className="w-5 h-5" /> เปลี่ยนภารกิจ {goal.swaps_remaining}/{rules.max_daily_swaps}
+        <Repeat2 className="w-5 h-5 stroke-[2.5]" /> เปลี่ยนภารกิจ {goal.swaps_remaining}/{rules.max_daily_swaps}
       </button>
 
-      {/* Mission Detail Modal */}
+      {/* Detail Modal */}
       {detail ? (
         <div
-          className="fixed inset-0 z-[90] bg-[#073d25]/45 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[90] bg-[#0b041c]/70 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={(e) => e.target === e.currentTarget && setDetail(null)}
         >
-          <div className="w-full max-w-[430px] bg-white rounded-[26px] p-5 shadow-2xl animate-pop">
+          <div className="w-full max-w-[430px] cosmic-light-card rounded-[26px] p-5 shadow-2xl animate-pop">
             <div className="flex items-center justify-between mb-2">
-              <span className="px-3 py-1 rounded-full bg-[#edf6ec] text-[#08783e] text-xs font-bold">
+              <span className="px-3 py-1 rounded-full bg-[#ede9fe] text-[#5b2bb5] text-xs font-extrabold">
                 {detail.mission_type === "DISCOVERY" ? "สำรวจ" : detail.mission_type === "KNOWLEDGE" ? "เรียนรู้" : "ลงมือทำ"}
               </span>
-              <button type="button" onClick={() => setDetail(null)} className="w-9 h-9 rounded-full bg-[#edf6ec] grid place-items-center">
+              <button type="button" onClick={() => setDetail(null)} className="w-9 h-9 rounded-full bg-[#ede9fe] text-[#1f0d45] grid place-items-center">
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <h3 className="text-lg font-extrabold text-[#073d25]">{detail.title}</h3>
-            <p className="text-sm text-[#4d6b5b] mt-1">{detail.description}</p>
-            <div className="bg-[#edf6ec] rounded-2xl p-3 mt-3 text-xs text-[#073d25] space-y-1">
+            <h3 className="text-lg font-extrabold text-[#1f0d45]">{detail.title}</h3>
+            <p className="text-sm text-[#4c3775] mt-1">{detail.description}</p>
+            <div className="bg-[#ede9fe] rounded-2xl p-3 mt-3 text-xs text-[#1f0d45] space-y-1">
               <div>
                 <strong>วิธีทำ:</strong> {detail.how_to}
               </div>
               <div>
                 <strong>ตรวจสอบ:</strong>{" "}
-                {detail.verification_method === "scan"
-                  ? "AI Scanner"
-                  : detail.verification_method === "quiz"
-                  ? "ควิซ 4 ตัวเลือก"
-                  : "Self Reported"}
+                {detail.verification_method === "scan" ? "AI Scanner" : detail.verification_method === "quiz" ? "ควิซ 4 ตัวเลือก" : "Self Reported"}
               </div>
             </div>
             {detail.impact ? (
-              <div className="flex flex-wrap gap-3 p-2.5 rounded-2xl bg-[#f2fce6] text-xs font-bold text-[#073d25] mt-2">
+              <div className="flex flex-wrap gap-3 p-2.5 rounded-2xl bg-[#dcfce7] text-xs font-bold text-[#073d25] mt-2">
                 <span>~{fmt(detail.impact.est_kwh_saved, 3)} kWh</span>
                 <span>~{fmt(detail.impact.est_baht_saved, 2)} บาท</span>
                 <span>~{fmt(detail.impact.est_co2_saved, 3)} kgCO2eq</span>
               </div>
             ) : null}
-            <a
-              href={detail.source_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="block text-[11px] text-[#08783e] underline mt-2 mb-4"
-            >
+            <a href={detail.source_url} target="_blank" rel="noopener noreferrer" className="block text-[11px] text-[#5b2bb5] font-bold underline mt-2 mb-4">
               อ้างอิง: {detail.source_title} ({detail.source_file})
             </a>
             {detail.status === "COMPLETED" ? (
-              <button
-                type="button"
-                disabled
-                className="w-full py-3 rounded-2xl bg-[#edf6ec] text-[#08783e] font-bold text-sm flex items-center justify-center gap-1.5"
-              >
+              <button type="button" disabled className="w-full py-3 rounded-2xl bg-[#dcfce7] text-[#08783e] font-bold text-sm flex items-center justify-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4" /> ทำภารกิจนี้สำเร็จแล้ว
               </button>
             ) : (
@@ -343,9 +330,8 @@ export default function QuestsPage() {
                   onClick={() => {
                     const m = detail;
                     setDetail(null);
-                    if (m.mission_type === "DISCOVERY") {
-                      router.push(`/scan?mission=${m.daily_mission_id}`);
-                    } else if (m.mission_type === "KNOWLEDGE") {
+                    if (m.mission_type === "DISCOVERY") router.push(`/scan?mission=${m.daily_mission_id}`);
+                    else if (m.mission_type === "KNOWLEDGE") {
                       setSelectedQuizIdx(null);
                       setQuizFeedback(null);
                       setQuizMission(m);
@@ -355,21 +341,16 @@ export default function QuestsPage() {
                       setActionMission(m);
                     }
                   }}
-                  className="flex-1 py-3 rounded-2xl btn-3d-green text-white font-bold text-sm"
+                  className="flex-1 py-3 rounded-2xl btn-3d-gold text-sm"
                 >
-                  {detail.mission_type === "DISCOVERY"
-                    ? "เปิดกล้องสแกน"
-                    : detail.mission_type === "KNOWLEDGE"
-                    ? "เริ่มทำควิซ"
-                    : "รายงานผลภารกิจ"}{" "}
+                  {detail.mission_type === "DISCOVERY" ? "เปิดกล้องสแกน" : detail.mission_type === "KNOWLEDGE" ? "เริ่มทำควิซ" : "รายงานผลภารกิจ"}{" "}
                   (+{detail.effective_xp_reward} XP)
                 </button>
                 <button
                   type="button"
                   disabled={goal.swaps_remaining <= 0 || busy}
                   onClick={() => void handleSwap(detail.daily_mission_id)}
-                  className="px-4 py-3 rounded-2xl bg-[#edf6ec] text-[#073d25] border border-[#d9eadb] disabled:opacity-50"
-                  title="เปลี่ยนภารกิจฟรี"
+                  className="px-4 py-3 rounded-2xl bg-[#ede9fe] text-[#5b2bb5] disabled:opacity-50"
                 >
                   <Repeat2 className="w-4 h-4" />
                 </button>
@@ -381,23 +362,23 @@ export default function QuestsPage() {
 
       {/* Action Quest Modal */}
       {actionMission ? (
-        <div className="fixed inset-0 z-[95] bg-[#073d25]/45 flex items-center justify-center p-4">
-          <div className="w-full max-w-[430px] bg-white rounded-[26px] p-5 shadow-2xl animate-pop">
+        <div className="fixed inset-0 z-[95] bg-[#0b041c]/70 flex items-center justify-center p-4">
+          <div className="w-full max-w-[430px] cosmic-light-card rounded-[26px] p-5 shadow-2xl animate-pop">
             <div className="flex items-center justify-between mb-2">
-              <h3 className="flex items-center gap-1.5 text-base font-extrabold text-[#073d25]">
-                <Zap className="w-5 h-5 text-[#08783e]" /> รายงานผลการลงมือทำ
+              <h3 className="flex items-center gap-1.5 text-base font-extrabold text-[#1f0d45]">
+                <Zap className="w-5 h-5 text-[#5b2bb5]" /> รายงานผลการลงมือทำ
               </h3>
-              <button type="button" onClick={() => setActionMission(null)} className="w-9 h-9 rounded-full bg-[#edf6ec] grid place-items-center">
+              <button type="button" onClick={() => setActionMission(null)} className="w-9 h-9 rounded-full bg-[#ede9fe] grid place-items-center">
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <p className="font-bold text-sm text-[#073d25]">{actionMission.title}</p>
-            <div className="p-2.5 rounded-2xl bg-[#e6f8ff] text-xs text-[#0b4f6c] my-3">
-              บันทึกสถานะ <strong>Self Reported</strong> — ผลประหยัดจะแยกอยู่ในกลุ่ม <strong>Estimated Impact</strong>
+            <p className="font-bold text-sm text-[#1f0d45]">{actionMission.title}</p>
+            <div className="p-2.5 rounded-2xl bg-[#ede9fe] text-xs text-[#3b0764] my-3">
+              บันทึกสถานะ <strong>Self Reported</strong> — แยกอยู่ในกลุ่ม <strong>Estimated Impact</strong>
             </div>
             {actionMission.impact ? (
               <div className="mb-3">
-                <label className="block text-xs font-bold text-[#073d25] mb-1">จำนวนชั่วโมงที่ลดลงจริง (ชม.)</label>
+                <label className="block text-xs font-bold text-[#1f0d45] mb-1">จำนวนชั่วโมงที่ลดลงจริง (ชม.)</label>
                 <input
                   type="number"
                   step="0.5"
@@ -405,27 +386,22 @@ export default function QuestsPage() {
                   max="24"
                   value={hoursInput}
                   onChange={(e) => setHoursInput(e.target.value)}
-                  className="w-full min-h-[44px] px-3 rounded-2xl border border-[#d9eadb] text-sm"
+                  className="w-full min-h-[44px] px-3 rounded-2xl border border-[#c4b5fd] bg-white text-sm"
                 />
-                <span className="text-[11px] text-[#718f7e]">{actionMission.impact.impact_note}</span>
+                <span className="text-[11px] text-[#4c3775]">{actionMission.impact.impact_note}</span>
               </div>
             ) : null}
             <div className="mb-4">
-              <label className="block text-xs font-bold text-[#073d25] mb-1">บันทึกเพิ่มเติม (ไม่บังคับ)</label>
+              <label className="block text-xs font-bold text-[#1f0d45] mb-1">บันทึกเพิ่มเติม (ไม่บังคับ)</label>
               <input
                 type="text"
                 value={noteInput}
                 onChange={(e) => setNoteInput(e.target.value)}
                 placeholder="เช่น ปิดไฟห้องนอนตั้งแต่ 10 โมง"
-                className="w-full min-h-[44px] px-3 rounded-2xl border border-[#d9eadb] text-sm"
+                className="w-full min-h-[44px] px-3 rounded-2xl border border-[#c4b5fd] bg-white text-sm"
               />
             </div>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void handleActionSubmit()}
-              className="w-full py-3 rounded-2xl btn-3d-green text-white font-bold text-sm disabled:opacity-60"
-            >
+            <button type="button" disabled={busy} onClick={() => void handleActionSubmit()} className="w-full py-3 rounded-2xl btn-3d-gold text-sm disabled:opacity-60">
               {busy ? "กำลังบันทึก..." : `ยืนยันทำภารกิจสำเร็จ (+${actionMission.xp_reward} XP)`}
             </button>
           </div>
@@ -434,23 +410,23 @@ export default function QuestsPage() {
 
       {/* Quiz Modal */}
       {quizMission && quizMission.quiz ? (
-        <div className="fixed inset-0 z-[95] bg-[#073d25]/45 flex items-center justify-center p-4">
-          <div className="w-full max-w-[430px] max-h-[90vh] overflow-y-auto bg-white rounded-[26px] p-5 shadow-2xl animate-pop">
+        <div className="fixed inset-0 z-[95] bg-[#0b041c]/70 flex items-center justify-center p-4">
+          <div className="w-full max-w-[430px] max-h-[90vh] overflow-y-auto cosmic-light-card rounded-[26px] p-5 shadow-2xl animate-pop">
             <div className="flex items-center justify-between mb-2">
-              <span className="px-3 py-1 rounded-full bg-[#f2edff] text-[#5432a8] text-xs font-bold">ควิซความรู้พลังงาน</span>
-              <button type="button" onClick={() => setQuizMission(null)} className="w-9 h-9 rounded-full bg-[#edf6ec] grid place-items-center">
+              <span className="px-3 py-1 rounded-full bg-[#5b2bb5] text-white text-xs font-bold">ควิซความรู้พลังงาน</span>
+              <button type="button" onClick={() => setQuizMission(null)} className="w-9 h-9 rounded-full bg-[#ede9fe] grid place-items-center">
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <h3 className="text-base font-extrabold text-[#073d25] mb-3">{quizMission.quiz.question_th}</h3>
+            <h3 className="text-base font-extrabold text-[#1f0d45] mb-3">{quizMission.quiz.question_th}</h3>
             <div className="space-y-2">
               {quizMission.quiz.options.map((opt, idx) => {
-                let cls = "border-[#d9eadb] bg-white";
+                let cls = "border-[#ddd6fe] bg-white text-[#1f0d45]";
                 if (quizFeedback) {
-                  if (idx === quizFeedback.correctIndex) cls = "border-[#08783e] bg-[#d5f5e0] text-[#073d25]";
-                  else if (idx === selectedQuizIdx && !quizFeedback.isCorrect) cls = "border-[#dc4c4c] bg-[#ffecec] text-[#8f1d1d]";
+                  if (idx === quizFeedback.correctIndex) cls = "border-[#16a34a] bg-[#dcfce7] text-[#073d25]";
+                  else if (idx === selectedQuizIdx && !quizFeedback.isCorrect) cls = "border-[#dc2626] bg-[#fee2e2] text-[#7f1d1d]";
                 } else if (idx === selectedQuizIdx) {
-                  cls = "border-[#08783e] bg-[#e2f5ea]";
+                  cls = "border-[#5b2bb5] bg-[#ede9fe] text-[#3b0764]";
                 }
                 return (
                   <button
@@ -460,9 +436,7 @@ export default function QuestsPage() {
                     onClick={() => setSelectedQuizIdx(idx)}
                     className={`w-full text-left px-3.5 py-3 rounded-2xl border-[1.5px] text-sm font-semibold flex items-center gap-2.5 ${cls}`}
                   >
-                    <span className="px-2 py-0.5 rounded-full bg-[#eff3f0] text-[#4d6b5b] text-xs font-bold">
-                      {String.fromCharCode(65 + idx)}
-                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-[#ede9fe] text-[#5b2bb5] text-xs font-bold">{String.fromCharCode(65 + idx)}</span>
                     <span>{opt}</span>
                   </button>
                 );
@@ -471,14 +445,12 @@ export default function QuestsPage() {
             {quizFeedback ? (
               <div
                 className={`mt-3 p-3 rounded-2xl text-xs border ${
-                  quizFeedback.isCorrect
-                    ? "bg-[#e3f9eb] border-[#9be0b5] text-[#073d25]"
-                    : "bg-[#ffecec] border-[#f5c2c2] text-[#7f1d1d]"
+                  quizFeedback.isCorrect ? "bg-[#dcfce7] border-[#86efac] text-[#073d25]" : "bg-[#fee2e2] border-[#fca5a5] text-[#7f1d1d]"
                 }`}
               >
                 <strong>{quizFeedback.isCorrect ? "ถูกต้อง!" : "ยังไม่ถูกนะ"}</strong>
                 <p className="mt-1">{quizFeedback.explanation}</p>
-                <a href={quizFeedback.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline mt-1 block">
+                <a href={quizFeedback.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline mt-1 block font-bold">
                   อ้างอิง: {quizFeedback.sourceTitle}
                 </a>
               </div>
@@ -493,13 +465,7 @@ export default function QuestsPage() {
                     const fb = quizFeedback;
                     setQuizMission(null);
                     setQuizFeedback(null);
-                    showReward({
-                      title: "ตอบถูกสุดยอด!",
-                      subtitle: m.title,
-                      xpAwarded: fb.xpAwarded,
-                      bonusXp: fb.bonusXp,
-                      achievements: fb.achievements || [],
-                    });
+                    showReward({ title: "ตอบถูกสุดยอด!", subtitle: m.title, xpAwarded: fb.xpAwarded, bonusXp: fb.bonusXp, achievements: fb.achievements || [] });
                     void load();
                   } else {
                     setSelectedQuizIdx(null);
@@ -509,15 +475,9 @@ export default function QuestsPage() {
                   void handleQuizSubmit();
                 }
               }}
-              className="w-full py-3 rounded-2xl btn-3d-green text-white font-bold text-sm mt-3 disabled:opacity-50"
+              className="w-full py-3 rounded-2xl btn-3d-gold text-sm mt-3 disabled:opacity-50"
             >
-              {quizFeedback
-                ? quizFeedback.isCorrect
-                  ? "ปิดและรับรางวัล"
-                  : "ลองใหม่อีกครั้ง"
-                : busy
-                ? "กำลังตรวจคำตอบ..."
-                : `ส่งคำตอบ (+${quizMission.xp_reward} XP)`}
+              {quizFeedback ? (quizFeedback.isCorrect ? "ปิดและรับรางวัล" : "ลองใหม่อีกครั้ง") : busy ? "กำลังตรวจคำตอบ..." : `ส่งคำตอบ (+${quizMission.xp_reward} XP)`}
             </button>
           </div>
         </div>
@@ -526,17 +486,17 @@ export default function QuestsPage() {
       {/* Swap Picker Modal */}
       {swapPickerOpen ? (
         <div
-          className="fixed inset-0 z-[95] bg-[#073d25]/45 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[95] bg-[#0b041c]/70 flex items-center justify-center p-4"
           onClick={(e) => e.target === e.currentTarget && setSwapPickerOpen(false)}
         >
-          <div className="w-full max-w-[430px] bg-white rounded-[26px] p-5 shadow-2xl animate-pop">
+          <div className="w-full max-w-[430px] cosmic-light-card rounded-[26px] p-5 shadow-2xl animate-pop">
             <div className="flex items-center justify-between mb-2">
-              <h3 className="text-base font-extrabold text-[#073d25]">เลือกภารกิจที่ต้องการเปลี่ยน</h3>
-              <button type="button" onClick={() => setSwapPickerOpen(false)} className="w-9 h-9 rounded-full bg-[#edf6ec] grid place-items-center">
+              <h3 className="text-base font-extrabold text-[#1f0d45]">เลือกภารกิจที่ต้องการเปลี่ยน</h3>
+              <button type="button" onClick={() => setSwapPickerOpen(false)} className="w-9 h-9 rounded-full bg-[#ede9fe] grid place-items-center">
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <p className="text-xs text-[#4d6b5b] mb-3">
+            <p className="text-xs text-[#4c3775] mb-3">
               เปลี่ยนฟรีเหลือ <strong>{goal.swaps_remaining}</strong> ครั้ง · ไม่สามารถเปลี่ยนภารกิจที่สำเร็จแล้ว
             </p>
             <div className="flex flex-col gap-2">
@@ -548,10 +508,10 @@ export default function QuestsPage() {
                     type="button"
                     disabled={busy}
                     onClick={() => void handleSwap(m.daily_mission_id)}
-                    className="flex items-center justify-between p-3 rounded-2xl border border-[#d9eadb] hover:border-[#08783e] text-left"
+                    className="flex items-center justify-between p-3 rounded-2xl bg-white border border-[#ddd6fe] hover:border-[#5b2bb5] text-left"
                   >
-                    <span className="text-sm font-bold text-[#073d25]">{m.title}</span>
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#edf6ec] text-xs font-bold text-[#08783e]">เปลี่ยน</span>
+                    <span className="text-sm font-bold text-[#1f0d45]">{m.title}</span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#ede9fe] text-xs font-bold text-[#5b2bb5]">เปลี่ยน</span>
                   </button>
                 ))}
             </div>
