@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#08783E" />
+  <title>EcoQuest — Play Today, Save Tomorrow</title>
+  <link rel="icon" type="image/png" href="/assets/mascot-bird.png" />
+
+  <!-- Fonts: Noto Sans Thai + Nunito + Poppins -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700;800&family=Nunito:wght@600;700;800;900&family=Poppins:wght@500;600;700&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Chart.js & Lucide Icons -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
+
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="app-shell" class="app-shell">
+    <!-- Persistent Top Header -->
+    <header id="app-header" class="top-header">
+      <button type="button" class="brand-btn" data-nav="home" aria-label="EcoQuest หน้าหลัก">
+        <span class="brand-badge">
+          <i data-lucide="leaf" class="icon-sm"></i>
+        </span>
+        <span class="brand-text">
+          <span class="brand-title">EcoQuest</span>
+          <span class="brand-sub">Click Camp 17</span>
+        </span>
+      </button>
+
+      <div class="header-actions">
+        <button type="button" id="btn-header-xp" class="xp-pill" data-nav="profile" title="ดูประวัติ XP">
+          <span class="xp-star-dot"><i data-lucide="star" class="icon-xs"></i></span>
+          <span id="header-xp-value">0</span>
+          <span class="xp-unit">XP</span>
+        </button>
+
+        <button type="button" id="btn-open-coach-top" class="icon-circle-btn" title="คุยกับน้องคูเอส AI Coach" aria-label="AI Coach">
+          <i data-lucide="message-circle-heart" class="icon-sm"></i>
+        </button>
+
+        <button type="button" id="btn-header-avatar" class="avatar-btn" data-nav="profile" title="โปรไฟล์ผู้เล่น" aria-label="โปรไฟล์">
+          <img src="/assets/mascot-avatar.jpg" alt="อวาตาร์ผู้เล่น" />
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Dynamic View Container -->
+    <main id="main-view" class="main-view" role="main">
+      <div class="page-loader">
+        <img src="/assets/mascot-bird.png" alt="น้องคูเอส" class="loader-mascot" />
+        <p>กำลังเตรียมเกาะพลังงานสีเขียว...</p>
+      </div>
+    </main>
+
+    <!-- Floating AI Coach Trigger (hidden on scanner & coach open) -->
+    <button type="button" id="fab-coach" class="fab-coach" aria-label="ถามน้องคูเอส AI">
+      <img src="/assets/mascot-bird.png" alt="น้องคูเอส" />
+      <span class="fab-label">AI Coach</span>
+    </button>
+
+    <!-- 5-Item Bottom Navigation -->
+    <nav id="bottom-nav" class="bottom-nav" aria-label="เมนูหลัก">
+      <button type="button" class="nav-item active" data-nav="home">
+        <i data-lucide="home"></i>
+        <span>หน้าหลัก</span>
+      </button>
+      <button type="button" class="nav-item" data-nav="quests">
+        <i data-lucide="compass"></i>
+        <span>ภารกิจ</span>
+      </button>
+      <button type="button" class="nav-item nav-scan" data-nav="scanner" aria-label="สแกนฉลากเบอร์ 5">
+        <span class="scan-orb">
+          <i data-lucide="scan-line"></i>
+        </span>
+        <span class="scan-label">สแกน</span>
+      </button>
+      <button type="button" class="nav-item" data-nav="ecodex">
+        <i data-lucide="book-open"></i>
+        <span>EcoDex</span>
+      </button>
+      <button type="button" class="nav-item" data-nav="impact">
+        <i data-lucide="bar-chart-3"></i>
+        <span>ผลลัพธ์</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- Global Modal / Drawer Container -->
+  <div id="modal-root" class="modal-root hidden" role="dialog" aria-modal="true"></div>
+
+  <!-- Onboarding Overlay -->
+  <div id="onboarding-root" class="onboarding-root hidden" role="dialog" aria-modal="true"></div>
+
+  <!-- AI Coach Drawer -->
+  <div id="coach-drawer" class="coach-drawer hidden" role="dialog" aria-label="น้องคูเอส AI Coach">
+    <div class="coach-backdrop" data-close-coach></div>
+    <div class="coach-sheet">
+      <div class="coach-sheet-header">
+        <div class="coach-persona">
+          <img src="/assets/mascot-bird.png" alt="น้องคูเอส" />
+          <div>
+            <h3>น้องคูเอส AI Coach</h3>
+            <p id="coach-provider-badge" class="coach-status">เชื่อมต่อข้อมูล กฟผ.</p>
+          </div>
+        </div>
+        <button type="button" class="icon-circle-btn soft" data-close-coach aria-label="ปิด">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div class="coach-quick-prompts">
+        <button type="button" class="chip-btn" data-prompt="วันนี้ฉันควรทำภารกิจอะไรดี">วันนี้ทำภารกิจอะไรดี</button>
+        <button type="button" class="chip-btn" data-prompt="ฉันไม่มีแอร์ มีวิธีประหยัดไฟอะไรบ้าง">ไม่มีแอร์ประหยัดยังไง</button>
+        <button type="button" class="chip-btn" data-prompt="เดือนนี้อยากลดค่าไฟ 200 บาทต้องทำอย่างไร">ลดค่าไฟ 200 บาท</button>
+        <button type="button" class="chip-btn" data-prompt="ฉันลดเวลาเปิดพัดลม 2 ชั่วโมงช่วยลดคาร์บอนได้เท่าไหร่">ลดพัดลม 2 ชม.</button>
+      </div>
+      <div id="coach-messages" class="coach-messages"></div>
+      <form id="coach-form" class="coach-input-bar">
+        <input
+          type="text"
+          id="coach-input"
+          placeholder="ถามเรื่องประหยัดไฟ ค่าไฟ หรือฉลากเบอร์ 5..."
+          autocomplete="off"
+          maxlength="1000"
+        />
+        <button type="submit" id="coach-send-btn" class="send-btn" aria-label="ส่งข้อความ">
+          <i data-lucide="send"></i>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="/js/api.js"></script>
+  <script src="/js/charts.js"></script>
+  <script src="/js/scanner.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>
