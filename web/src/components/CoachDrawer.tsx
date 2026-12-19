@@ -14,13 +14,20 @@ const QUICK_PROMPTS = [
 ];
 
 export function CoachDrawer() {
-  const { coachOpen, closeCoach, lastScanVision } = useApp();
+  const { coachOpen, closeCoach, lastScanVision, user, sessionVersion } = useApp();
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [providerLabel, setProviderLabel] = useState("เชื่อมต่อข้อมูล กฟผ.");
   const [loaded, setLoaded] = useState(false);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setLoaded(false);
+    setMessages([]);
+    setInput("");
+    setSending(false);
+  }, [user?.user_uuid, sessionVersion]);
 
   useEffect(() => {
     if (!coachOpen || loaded) return;
@@ -108,8 +115,9 @@ export function CoachDrawer() {
             <button
               key={q.prompt}
               type="button"
+              disabled={sending}
               onClick={() => void send(q.prompt)}
-              className="px-3 py-1.5 rounded-full bg-[#3a1c72] border border-[#a78bfa]/40 text-xs font-bold text-[#f3ecff] whitespace-nowrap shrink-0 hover:border-[#ffc83d] hover:text-[#ffc83d]"
+              className="px-3 py-1.5 rounded-full bg-[#3a1c72] border border-[#a78bfa]/40 text-xs font-bold text-[#f3ecff] whitespace-nowrap shrink-0 hover:border-[#ffc83d] hover:text-[#ffc83d] disabled:opacity-50"
             >
               {q.label}
             </button>
@@ -127,6 +135,7 @@ export function CoachDrawer() {
               }`}
             >
               <div>{m.content}</div>
+              {m.tools_used?.map(t=>t.tool==="plan_room"?<a key={t.tool} className="underline font-bold" href={"/room?target="+Number(t.args?.target)} onClick={closeCoach}>เปิดแผนในห้องของฉัน →</a>:null)}
               {m.role === "assistant" && ((m.tools_used && m.tools_used.length > 0) || (m.citations && m.citations.length > 0)) ? (
                 <div className="mt-2 pt-2 border-t border-dashed border-[#c4b5fd] text-[11px] text-[#4c3775] flex flex-col gap-1">
                   {m.tools_used && m.tools_used.length > 0 ? (

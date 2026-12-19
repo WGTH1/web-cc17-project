@@ -32,6 +32,50 @@ export function evidenceLabel(ev?: string | null): string {
   return (ev && map[ev]) || ev || "-";
 }
 
+export function parseUtcDate(iso?: string | null): Date | null {
+  if (!iso) return null;
+  const trimmed = iso.trim();
+  if (!trimmed) return null;
+  // SQLite returns naive UTC ISO strings without trailing 'Z' or offset
+  const hasZone = /([zZ]|[+-]\d{2}:?\d{2})$/.test(trimmed);
+  const normalized = hasZone ? trimmed : `${trimmed}Z`;
+  const d = new Date(normalized);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+export function fmtBangkokDate(iso?: string | null): string {
+  const d = parseUtcDate(iso);
+  if (!d) return (iso || "").slice(0, 10);
+  return new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Bangkok",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(d);
+}
+
+export function fmtBangkokDateTime(iso?: string | null): string {
+  const d = parseUtcDate(iso);
+  if (!d) return (iso || "").slice(0, 16).replace("T", " ");
+  return new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Bangkok",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(d);
+}
+
+export function todayBangkokMonth(): string {
+  return new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Bangkok",
+    year: "numeric",
+    month: "2-digit",
+  }).format(new Date());
+}
+
 export const HOME_TYPES = ["หอพัก", "คอนโด", "ทาวน์เฮาส์", "บ้านเดี่ยว", "อาคารพาณิชย์/ร้านค้า"];
 
 export const GOAL_OPTIONS = [

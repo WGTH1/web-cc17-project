@@ -21,15 +21,16 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useApp } from "@/components/AppContext";
 import { ecoApi } from "@/lib/api";
-import { evidenceBadgeClass, evidenceLabel, fmt } from "@/lib/format";
+import { evidenceBadgeClass, evidenceLabel, fmt, todayBangkokMonth } from "@/lib/format";
 import type { ImpactDashboardResponse } from "@/lib/types";
 
 const MonthlyBillChart = dynamic(() => import("@/components/Charts").then((m) => m.MonthlyBillChart), { ssr: false });
 const MissionHistoryChart = dynamic(() => import("@/components/Charts").then((m) => m.MissionHistoryChart), { ssr: false });
 
 export default function ImpactPage() {
-  const { setTotalXp, showReward, toast, recyclingOptions } = useApp();
+  const { setTotalXp, showReward, toast, recyclingOptions, sessionVersion } = useApp();
   const [dash, setDash] = useState<ImpactDashboardResponse | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [calcMode, setCalcMode] = useState<"reduction" | "usage" | "bill" | "recycling">("reduction");
   const [calcResult, setCalcResult] = useState<Record<string, unknown> | null>(null);
   const [watt, setWatt] = useState("1000");
@@ -45,7 +46,7 @@ export default function ImpactPage() {
 
   const [billOpen, setBillOpen] = useState(false);
   const [blMethod, setBlMethod] = useState("manual");
-  const [blPeriod, setBlPeriod] = useState(() => new Date().toISOString().slice(0, 7));
+  const [blPeriod, setBlPeriod] = useState(() => todayBangkokMonth());
   const [blDays, setBlDays] = useState("30");
   const [blPrev, setBlPrev] = useState("");
   const [blCurr, setBlCurr] = useState("");
@@ -53,21 +54,36 @@ export default function ImpactPage() {
   const [blConfirm, setBlConfirm] = useState(true);
   const [blHash, setBlHash] = useState<string | null>(null);
   const [blOcrMsg, setBlOcrMsg] = useState("");
+  const [savingBill, setSavingBill] = useState(false);
+  const [ocrBusy, setOcrBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
+      setLoadError(null);
       const d = await ecoApi.getImpactDashboard();
       setDash(d);
     } catch (e) {
-      toast((e as Error).message, "error");
+      const msg = (e as Error).message;
+      setLoadError(msg);
+      toast(msg, "error");
     }
   }, [toast]);
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, sessionVersion]);
 
   if (!dash) {
+    if (loadError) {
+      return (
+        <div className="cosmic-glass rounded-[24px] p-6 text-center text-sm text-[#ff9b9b] font-bold flex flex-col items-center gap-3">
+          <span>{loadError}</span>
+          <button type="button" onClick={() => void load()} className="px-5 py-2 rounded-2xl btn-3d-gold text-xs">
+            ลองโหลดใหม่
+          </button>
+        </div>
+      );
+    }
     return <div className="text-center py-16 text-sm text-[#e9d5ff] font-semibold">กำลังโหลดผลกระทบด้านพลังงาน...</div>;
   }
 
@@ -130,19 +146,49 @@ export default function ImpactPage() {
   }
 
   async function saveBill() {
+    if (savingBill) return;
+    if (!blConfirm) {
+      toast("กรุณาตรวจสอบและยืนยันตัวเลขก่อนบันทึก", "error");
+      return;
+    }
+    const daysNum = Number(blDays || 30);
+    if (!Number.isInteger(daysNum) || daysNum < 1 || daysNum > 62) {
+      toast("จำนวนวันในรอบบิลต้องอยู่ระหว่าง 1 ถึง 62 วัน", "error");
+      return;
+    }
+    const hasReadings = blPrev !== "" && blCurr !== "";
+    const kwhNum = blKwh !== "" ? Number(blKwh) : 0;
+    if (blKwh === "" && !hasReadings) {
+      toast("กรุณากรอกจำนวนหน่วยไฟ (kWh) หรือเลขอ่านมิเตอร์ก่อนและหลัง", "error");
+      return;
+    }
+    if (hasReadings && Number(blCurr) < Number(blPrev)) {
+      toast("เลขอ่านครั้งหลังต้องไม่น้อยกว่าเลขอ่านครั้งก่อน", "error");
+      return;
+    }
+    if (!Number.isFinite(kwhNum) || kwhNum < 0) {
+      toast("จำนวนหน่วยไฟ (kWh) ไม่ถูกต้อง", "error");
+      return;
+    }
+    setSavingBill(true);
     try {
       const res = await ecoApi.saveEnergyRecord({
         period_label: blPeriod,
         input_method: blMethod,
         previous_reading: blPrev !== "" ? Number(blPrev) : null,
         current_reading: blCurr !== "" ? Number(blCurr) : null,
-        kwh_used: blKwh !== "" ? Number(blKwh) : 0,
-        days_in_period: Number(blDays || 30),
+        kwh_used: kwhNum,
+        days_in_period: daysNum,
         confirmed_by_user: blConfirm,
         image_sha256: blHash,
       });
       setTotalXp(res.total_xp);
       setBillOpen(false);
+      setBlPrev("");
+      setBlCurr("");
+      setBlKwh("");
+      setBlHash(null);
+      setBlOcrMsg("");
       showReward({
         title: `บันทึกรอบบิล ${res.record.period_label} สำเร็จ`,
         subtitle: `เฉลี่ย ${fmt(res.record.daily_kwh, 2)} kWh/วัน (${res.record.evidence_level})`,
@@ -153,12 +199,14 @@ export default function ImpactPage() {
       await load();
     } catch (e) {
       toast((e as Error).message, "error");
+    } finally {
+      setSavingBill(false);
     }
   }
 
   return (
     <>
-      <div className="text-center">
+      <div className="impact-banner text-center">
         <h2 className="flex items-center justify-center gap-2 text-2xl font-extrabold text-white glow-title">
           <Sparkles className="w-5 h-5 text-[#ffc83d]" />
           ผลประหยัดของฉัน
@@ -251,20 +299,20 @@ export default function ImpactPage() {
               <Coins className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <div className="text-[11px] font-bold text-[#5d4685]">ค่าไฟที่ลดได้</div>
-              <div className="font-display font-black text-base text-[#1f0d45] whitespace-nowrap">
-                ≈ {fmt(hero.savedBaht, 0)} <span className="text-xs font-sans">บาท</span>
+              <div className="text-[11px] font-bold text-[#5d4685]">{increased ? "ค่าไฟที่เพิ่มขึ้น" : "ค่าไฟที่ลดได้"}</div>
+              <div className={`font-display font-black text-base whitespace-nowrap ${increased ? "text-[#c2410c]" : "text-[#1f0d45]"}`}>
+                ≈ {fmt(Math.abs(hero.savedBaht), 0)} <span className="text-xs font-sans">บาท</span>
               </div>
             </div>
           </div>
           <div className="cosmic-light-card rounded-[20px] p-3 sm:p-3.5 flex items-center gap-2.5">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#dcfce7] text-[#08783e] grid place-items-center shrink-0">
+            <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl grid place-items-center shrink-0 ${increased ? "bg-[#ffedd5] text-[#c2410c]" : "bg-[#dcfce7] text-[#08783e]"}`}>
               <Leaf className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <div className="text-[11px] font-bold text-[#5d4685]">ลด CO2e</div>
-              <div className="font-display font-black text-base text-[#1f0d45] whitespace-nowrap">
-                ≈ {fmt(hero.savedCo2, 2)} <span className="text-xs font-sans">กก.</span>
+              <div className="text-[11px] font-bold text-[#5d4685]">{increased ? "CO2e เพิ่มขึ้น" : "ลด CO2e"}</div>
+              <div className={`font-display font-black text-base whitespace-nowrap ${increased ? "text-[#c2410c]" : "text-[#1f0d45]"}`}>
+                ≈ {fmt(Math.abs(hero.savedCo2), 2)} <span className="text-xs font-sans">กก.</span>
               </div>
             </div>
           </div>
@@ -684,10 +732,13 @@ export default function ImpactPage() {
                     <input
                       type="file"
                       accept="image/*"
+                      disabled={ocrBusy}
                       className="hidden"
                       onChange={async (e) => {
                         const f = e.target.files?.[0];
+                        e.target.value = "";
                         if (!f) return;
+                        setOcrBusy(true);
                         setBlOcrMsg("กำลังอ่านตัวเลขจากภาพ...");
                         try {
                           const r = await ecoApi.ocrEnergyBill(f);
@@ -701,6 +752,8 @@ export default function ImpactPage() {
                           setBlOcrMsg(String(o.error_message || "อ่านภาพเสร็จแล้ว กรุณาตรวจสอบตัวเลข"));
                         } catch (err) {
                           setBlOcrMsg((err as Error).message);
+                        } finally {
+                          setOcrBusy(false);
                         }
                       }}
                     />
@@ -719,8 +772,13 @@ export default function ImpactPage() {
                 <input type="checkbox" checked={blConfirm} onChange={(e) => setBlConfirm(e.target.checked)} className="accent-[#5b2bb5]" />
                 ฉันตรวจสอบและยืนยันตัวเลขข้างต้นว่าถูกต้อง
               </label>
-              <button type="button" onClick={() => void saveBill()} className="w-full py-3 rounded-2xl btn-3d-gold text-sm">
-                บันทึกข้อมูลรอบบิล
+              <button
+                type="button"
+                disabled={savingBill || ocrBusy}
+                onClick={() => void saveBill()}
+                className="w-full py-3 rounded-2xl btn-3d-gold text-sm disabled:opacity-60"
+              >
+                {savingBill ? "กำลังบันทึก..." : "บันทึกข้อมูลรอบบิล"}
               </button>
             </div>
           </div>

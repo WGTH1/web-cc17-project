@@ -1,7 +1,7 @@
 "use client";
 
 import { ShieldCheck } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ecoApi } from "@/lib/api";
 import { GOAL_OPTIONS, HOME_TYPES } from "@/lib/format";
 import { useApp } from "./AppContext";
@@ -9,11 +9,28 @@ import { useApp } from "./AppContext";
 export function OnboardingModal() {
   const { showOnboarding, completeOnboarding, applianceOptions, user, refreshUser, toast } = useApp();
   const [step, setStep] = useState(0);
-  const [name, setName] = useState(user?.display_name || "");
-  const [homeType, setHomeType] = useState(user?.profile.home_type || "หอพัก");
+  const [name, setName] = useState("");
+  const [homeType, setHomeType] = useState("หอพัก");
   const [appliances, setAppliances] = useState<string[]>(["หลอดไฟ", "พัดลม", "ตู้เย็น (2 ประตู)"]);
   const [goals, setGoals] = useState<string[]>(["ลดค่าไฟ", "เรียนรู้เรื่องพลังงาน"]);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!showOnboarding || !user) return;
+    setStep(0);
+    setName(user.display_name && user.display_name !== "นักสำรวจพลังงาน" ? user.display_name : "");
+    setHomeType(HOME_TYPES.includes(user.profile.home_type) ? user.profile.home_type : "หอพัก");
+    if (user.appliances.length > 0) {
+      setAppliances(user.appliances.map((a) => a.appliance_th));
+    } else {
+      setAppliances(["หลอดไฟ", "พัดลม", "ตู้เย็น (2 ประตู)"]);
+    }
+    if (user.profile.goals.length > 0) {
+      setGoals(user.profile.goals);
+    } else {
+      setGoals(["ลดค่าไฟ", "เรียนรู้เรื่องพลังงาน"]);
+    }
+  }, [showOnboarding, user?.user_uuid]);
 
   if (!showOnboarding) return null;
 
@@ -64,10 +81,10 @@ export function OnboardingModal() {
         {step === 0 ? (
           <div>
             <div className="text-center">
-              <img src="/assets/space-bird-jetpack.png" alt="น้องคูเอส" className="w-32 mx-auto mb-2 animate-float" />
+              <div className="desk-art">ค่าไฟแพง<br/>เริ่มลดตรงไหนดี?</div>
               <span className="text-[11px] font-black tracking-wider text-[#5b2bb5] uppercase">CLICK CAMP 17</span>
               <h2 className="text-xl font-extrabold text-[#1f0d45]">ยินดีต้อนรับสู่ EcoQuest!</h2>
-              <p className="text-sm text-[#4c3775] mt-1 mb-4">ลุยภารกิจประหยัดพลังงาน — ไม่ใช้ GPS ไม่ต้องกรอกที่อยู่</p>
+              <p className="text-sm text-[#4c3775] mt-1 mb-4">ถ่ายรูปเครื่องใช้ไฟฟ้า เช็กค่าไฟ แล้วลองทำภารกิจลดค่าไฟ 7 วัน</p>
             </div>
             <div className="mb-3">
               <label className="block text-xs font-bold text-[#1f0d45] mb-1">ตั้งชื่อนักบินอวกาศของคุณ</label>
@@ -168,7 +185,7 @@ export function OnboardingModal() {
               onClick={() => void finish(true)}
               className="px-4 py-3 rounded-2xl bg-[#ede9fe] text-[#3b0764] font-bold text-sm"
             >
-              ข้ามไปก่อน
+              เริ่มใช้งานเลย
             </button>
           )}
           <button
@@ -177,7 +194,7 @@ export function OnboardingModal() {
             onClick={() => (step < 2 ? setStep((s) => s + 1) : void finish(false))}
             className="flex-1 py-3 rounded-2xl btn-3d-gold text-sm disabled:opacity-60"
           >
-            {step < 2 ? "ถัดไป" : saving ? "กำลังบันทึก..." : "ปล่อยยานเลย!"}
+            {step < 2 ? (step===0?"ตั้งค่าโปรไฟล์":"ถัดไป") : saving ? "กำลังบันทึก..." : "ปล่อยยานเลย!"}
           </button>
         </div>
       </div>

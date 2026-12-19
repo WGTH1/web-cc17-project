@@ -21,9 +21,21 @@
 html,
 body {
   background:
-    radial-gradient(circle at 18% 12%, rgba(168, 85, 247, 0.42) 0%, transparent 42%),
-    radial-gradient(circle at 86% 24%, rgba(99, 102, 241, 0.36) 0%, transparent 38%),
-    radial-gradient(circle at 50% 88%, rgba(91, 43, 181, 0.45) 0%, transparent 48%),
+    radial-gradient(
+      circle at 18% 12%,
+      rgba(168, 85, 247, 0.42) 0%,
+      transparent 42%
+    ),
+    radial-gradient(
+      circle at 86% 24%,
+      rgba(99, 102, 241, 0.36) 0%,
+      transparent 38%
+    ),
+    radial-gradient(
+      circle at 50% 88%,
+      rgba(91, 43, 181, 0.45) 0%,
+      transparent 48%
+    ),
     linear-gradient(180deg, #160930 0%, #2a1058 36%, #1f1149 70%, #120826 100%);
   background-attachment: fixed;
   color: #f8f1ff;
@@ -55,37 +67,83 @@ body::before {
   pointer-events: none;
   z-index: 0;
   background-image:
-    radial-gradient(1.5px 1.5px at 14% 18%, rgba(255, 255, 255, 0.9), transparent),
+    radial-gradient(
+      1.5px 1.5px at 14% 18%,
+      rgba(255, 255, 255, 0.9),
+      transparent
+    ),
     radial-gradient(2px 2px at 28% 42%, rgba(233, 213, 255, 0.85), transparent),
-    radial-gradient(1.5px 1.5px at 44% 12%, rgba(255, 255, 255, 0.8), transparent),
+    radial-gradient(
+      1.5px 1.5px at 44% 12%,
+      rgba(255, 255, 255, 0.8),
+      transparent
+    ),
     radial-gradient(2px 2px at 66% 28%, rgba(255, 224, 102, 0.75), transparent),
-    radial-gradient(1.5px 1.5px at 78% 15%, rgba(255, 255, 255, 0.9), transparent),
-    radial-gradient(1.5px 1.5px at 88% 58%, rgba(167, 243, 208, 0.7), transparent),
+    radial-gradient(
+      1.5px 1.5px at 78% 15%,
+      rgba(255, 255, 255, 0.9),
+      transparent
+    ),
+    radial-gradient(
+      1.5px 1.5px at 88% 58%,
+      rgba(167, 243, 208, 0.7),
+      transparent
+    ),
     radial-gradient(2px 2px at 12% 72%, rgba(255, 255, 255, 0.7), transparent),
-    radial-gradient(1.5px 1.5px at 56% 80%, rgba(216, 180, 254, 0.8), transparent),
-    radial-gradient(1.5px 1.5px at 34% 88%, rgba(255, 255, 255, 0.65), transparent),
+    radial-gradient(
+      1.5px 1.5px at 56% 80%,
+      rgba(216, 180, 254, 0.8),
+      transparent
+    ),
+    radial-gradient(
+      1.5px 1.5px at 34% 88%,
+      rgba(255, 255, 255, 0.65),
+      transparent
+    ),
     radial-gradient(2px 2px at 92% 84%, rgba(255, 224, 102, 0.7), transparent);
   opacity: 0.75;
 }
 
 @keyframes floatBob {
-  0%, 100% { transform: translateY(0) rotate(-1deg); }
-  50% { transform: translateY(-9px) rotate(1deg); }
+  0%,
+  100% {
+    transform: translateY(0) rotate(-1deg);
+  }
+  50% {
+    transform: translateY(-9px) rotate(1deg);
+  }
 }
 
 @keyframes scanLaser {
-  0%, 100% { top: 8%; opacity: 0.7; }
-  50% { top: 88%; opacity: 1; }
+  0%,
+  100% {
+    top: 8%;
+    opacity: 0.7;
+  }
+  50% {
+    top: 88%;
+    opacity: 1;
+  }
 }
 
 @keyframes popIn {
-  from { opacity: 0; transform: scale(0.94) translateY(10px); }
-  to { opacity: 1; transform: scale(1) translateY(0); }
+  from {
+    opacity: 0;
+    transform: scale(0.94) translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
 }
 
 @keyframes slideUp {
-  from { transform: translateY(100%); }
-  to { transform: translateY(0); }
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
 }
 
 .animate-float {
@@ -106,8 +164,12 @@ body::before {
   background: linear-gradient(180deg, #ffeb7a 0%, #ffc83d 55%, #f5a600 100%);
   color: #1c0b3d;
   font-weight: 800;
-  box-shadow: 0 5px 0 #a36200, 0 10px 26px rgba(255, 200, 61, 0.38);
-  transition: transform 0.12s ease, filter 0.15s ease;
+  box-shadow:
+    0 5px 0 #a36200,
+    0 10px 26px rgba(255, 200, 61, 0.38);
+  transition:
+    transform 0.12s ease,
+    filter 0.15s ease;
 }
 
 .btn-3d-gold:hover:not(:disabled),
@@ -122,11 +184,17 @@ body::before {
 
 /* Deep royal purple glass cards matching Click Camp 17 cosmic mockup */
 .cosmic-glass {
-  background: linear-gradient(180deg, rgba(58, 28, 114, 0.78) 0%, rgba(36, 17, 75, 0.84) 100%);
+  background: linear-gradient(
+    180deg,
+    rgba(58, 28, 114, 0.78) 0%,
+    rgba(36, 17, 75, 0.84) 100%
+  );
   border: 1.5px solid rgba(167, 139, 250, 0.38);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  box-shadow: 0 12px 30px rgba(8, 2, 24, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  box-shadow:
+    0 12px 30px rgba(8, 2, 24, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
 /* Crisp lavender-white quest/goal cards that pop vividly on purple space */
@@ -138,7 +206,9 @@ body::before {
 }
 
 .glow-title {
-  text-shadow: 0 2px 16px rgba(196, 181, 253, 0.65), 0 0 2px rgba(255, 255, 255, 0.6);
+  text-shadow:
+    0 2px 16px rgba(196, 181, 253, 0.65),
+    0 0 2px rgba(255, 255, 255, 0.6);
 }
 
 .eco-wordmark {
@@ -173,7 +243,14 @@ body::before {
   right: 2%;
   height: 3px;
   border-radius: 999px;
-  background: linear-gradient(90deg, transparent, #a3e635, #5eead4, #a3e635, transparent);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #a3e635,
+    #5eead4,
+    #a3e635,
+    transparent
+  );
   box-shadow: 0 0 16px #a3e635;
   animation: scanLaser 2.2s ease-in-out infinite;
 }
@@ -183,4 +260,680 @@ body::before {
 }
 .no-scrollbar {
   scrollbar-width: none;
+}
+
+@font-face {
+  font-family: QuestThai;
+  src: url(/assets/thai.woff2);
+  font-weight: 400 800;
+  font-display: swap;
+  unicode-range: U+0E00-0E7F;
+}
+@font-face {
+  font-family: QuestThai;
+  src: url(/assets/latin.woff2);
+  font-weight: 400 800;
+  font-display: swap;
+  unicode-range: U+0000-00FF;
+}
+@font-face {
+  font-family: QuestDisplay;
+  src: url(/assets/nunito.woff2);
+  font-weight: 600 900;
+  font-display: swap;
+}
+:root {
+  --font-noto-thai: QuestThai;
+  --font-nunito: QuestDisplay;
+}
+.eq {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-size: 15px;
+  line-height: 1.55;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.eq :is(h2, h3, button, .primary, .secondary, .metrics span) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 750;
+}
+.eq h2 {
+  font-size: 20px;
+}
+.eq h3 {
+  font-size: 17px;
+}
+.eq small {
+  display: block;
+  font-size: 13px;
+  opacity: 0.88;
+}
+.eq :is(button, a, summary),
+.scan-tabs button {
+  cursor: pointer;
+  font-weight: 700;
+}
+.eq button {
+  justify-content: center;
+  min-height: 36px;
+}
+.eq button:disabled,
+.scan-tabs button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.eq a:not(.secondary, .primary) {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.eq :is(.primary, .secondary) {
+  justify-content: center;
+  padding: 12px 18px;
+  min-height: 48px;
+  border-radius: 16px;
+  transition: transform 0.2s;
+}
+.eq .primary {
+  color: #301344;
+  background: linear-gradient(#ffe780, #ffbc29);
+  box-shadow:
+    inset 0 2px #fff5bb,
+    0 4px #b65d10,
+    0 8px 20px #13002b44;
+}
+.eq .secondary {
+  color: white;
+  background: #422584;
+  border: 1px solid #b599ff;
+}
+.eq :is(.primary, .secondary):hover {
+  transform: translateY(-2px);
+}
+.eq .primary:active {
+  transform: translateY(2px);
+}
+.eq label {
+  display: grid;
+  gap: 5px;
+  font-weight: 650;
+  font-size: 14px;
+  min-width: 0;
+}
+.eq :is(input:not([type="range"]), select) {
+  background: white;
+  color: #25104a;
+  border: 1px solid #c3adef;
+  padding: 9px 10px;
+  border-radius: 12px;
+  font-size: 16px;
+  min-width: 0;
+  width: 100%;
+  height: 46px;
+}
+.eq input[type="range"] {
+  width: 100%;
+  accent-color: #6b35db;
+  cursor: pointer;
+  min-height: 30px;
+}
+:focus-visible {
+  outline: 3px solid #42c7fa;
+  outline-offset: 3px;
+}
+.eq .fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.panel,
+.room-line,
+.room-head,
+.launch {
+  border: 1px solid #c7acff55;
+  border-radius: 24px;
+  background: linear-gradient(135deg, #402075ed, #211044f5);
+  padding: clamp(16px, 3vw, 26px);
+  box-shadow: 0 12px 38px #0b012733;
+}
+.room-line,
+.room-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.room-line {
+  font-size: 14px;
+  padding: 16px 20px;
+  color: #e5dbff;
+}
+.room-line b {
+  color: #b8ff85;
+  font-size: 16px;
+}
+.room-head,
+.launch {
+  background:
+    linear-gradient(95deg, #190934f7 0%, #291159d9 38%, #4c239321 91%),
+    url(/assets/space-hero-bg.jpg) center/cover;
+}
+.launch {
+  position: relative;
+  overflow: hidden;
+  padding: clamp(22px, 4vw, 52px);
+}
+.launch .brief {
+  position: relative;
+  z-index: 1;
+}
+.launch h1 {
+  font-size: clamp(32px, 4.6vw, 55px);
+  font-weight: 800;
+  line-height: 1.24;
+  letter-spacing: -0.035em;
+  margin: 18px 0 8px;
+  text-shadow: 0 3px 14px #14022b;
+}
+.launch p {
+  color: #f0e8ff;
+}
+
+.actions {
+  display: flex;
+  gap: 14px;
+  margin-top: 25px;
+  flex-wrap: wrap;
+}
+.suit-mint {
+  filter: hue-rotate(115deg);
+}
+.suit-sun {
+  filter: hue-rotate(320deg) saturate(1.25);
+}
+.suit-galaxy {
+  filter: hue-rotate(205deg) drop-shadow(0 0 12px #bca2ff);
+}
+.scan-tabs {
+  display: flex;
+  background: #180934;
+  padding: 5px;
+  border-radius: 16px;
+  margin-bottom: 12px;
+}
+.scan-tabs button {
+  flex: 1;
+  padding: 10px;
+  border-radius: 12px;
+  font-size: 14px;
+}
+.scan-tabs button[aria-pressed="true"],
+.eq button[aria-pressed="true"] {
+  background: #6741c6;
+  box-shadow: inset 0 0 0 1px #bea2ff;
+}
+.eq .step {
+  padding: 14px;
+  border-radius: 16px;
+  background: #16073377;
+  border: 1px solid #bc9aff4a;
+  min-width: 0;
+}
+.step button {
+  font-size: 13px;
+  color: #e8dfff;
+}
+.meter {
+  background: #100928;
+  height: 9px;
+  overflow: hidden;
+  border-radius: 12px;
+  margin: 10px 0;
+}
+.meter i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #57dcca, #b5f676);
+  border-radius: inherit;
+}
+.sim {
+  color: #291449;
+  background: #f8f5ff;
+  padding: 12px;
+  border-radius: 18px;
+  margin-top: 12px;
+}
+.sim .receipt,
+.saving {
+  padding: 18px;
+  border-radius: 18px;
+}
+.sim .receipt {
+  color: white;
+  background:
+    radial-gradient(circle at 97% 4%, #7544da, transparent 60%), #291051;
+}
+.receipt strong,
+.room-head strong {
+  font-family: QuestDisplay, QuestThai, sans-serif;
+  font-weight: 900;
+  font-size: clamp(32px, 5vw, 46px);
+  color: #ffe886;
+}
+.metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  color: #b5ff99;
+  margin: 4px 0 10px;
+}
+.saving {
+  background: #dcfaec;
+  color: #084c3b;
+  display: grid;
+  gap: 9px;
+}
+.saving strong {
+  font-size: 21px;
+}
+.eq details {
+  font-size: 14px;
+}
+.eq details > * {
+  margin-block: 6px;
+}
+@media (max-width: 680px) {
+  .launch p {
+    max-width: 63%;
+    font-size: 14px;
+  }
+  .actions {
+    display: grid;
+    grid-template-columns: 1fr;
+    margin-top: 20px;
+  }
+  .launch .secondary {
+    min-height: 40px;
+    padding: 8px;
+  }
+  .sim {
+    padding: 6px;
+  }
+  .eq .fields {
+    gap: 7px;
+  }
+  .eq label {
+    font-size: 13px;
+  }
+  .eq h2 {
+    font-size: 18px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* EcoQuest Space — artwork from the project deck */
+html,
+body {
+  background: #001f2b;
+}
+body {
+  background:
+    linear-gradient(180deg, #00243144, #10103cc4),
+    url(/assets/universe.jpeg) center/cover fixed;
+}
+header.sticky,
+nav.fixed {
+  background: #022736f2;
+  border-color: #8ae5d04a;
+}
+.cosmic-glass,
+.panel,
+.room-line {
+  background: linear-gradient(135deg, #073d49f7, #142241f7 70%, #2c1754f7);
+  border-color: #75d2b747;
+}
+.cosmic-light-card {
+  background: linear-gradient(145deg, #fff, #eafcf2);
+  border-color: #bcf4d6;
+}
+.glow-title {
+  text-shadow: 0 3px 15px #001922;
+}
+.eq .secondary,
+.scan-tabs button[aria-pressed="true"],
+.eq button[aria-pressed="true"] {
+  background: #026557;
+  border-color: #77e5b2;
+  color: #fff;
+}
+.scan-tabs {
+  background: #00222e;
+}
+.launch,
+.room-head,
+.impact-banner,
+.win-art {
+  background: #003440 url(/assets/orbit.jpeg) right center/auto 100% no-repeat;
+  border: 1px solid #4b998e99;
+}
+.launch:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    #003440 0%,
+    #003440f5 32%,
+    transparent 65%
+  );
+  pointer-events: none;
+}
+.launch h1 {
+  font:
+    900 clamp(46px, 6vw, 78px)/1.06 QuestDisplay,
+    sans-serif;
+  color: white;
+  letter-spacing: -0.045em;
+  margin: 22px 0 10px;
+}
+.launch h2 {
+  font-size: clamp(18px, 2vw, 26px);
+  color: #ffc82e;
+  font-weight: 800;
+}
+.launch p {
+  margin-top: 5px;
+  color: #f0fff8;
+}
+.launch .brief > div:first-child {
+  color: #c8ff77;
+}
+.launch .actions {
+  margin-top: 30px;
+}
+.impact-banner,
+.win-art,
+.desk-art {
+  border-radius: 20px;
+  text-align: left;
+  padding: 6%;
+  overflow: hidden;
+}
+.impact-banner {
+  background-image: url(/assets/planet.jpeg);
+  padding: 40px 5%;
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+}
+.impact-banner h2 {
+  max-width: 56%;
+  text-align: left;
+}
+.win-art {
+  background-image: url(/assets/finish.jpeg);
+  color: white;
+  font-size: 22px;
+  font-weight: 800;
+  padding: 12% 5%;
+  margin-bottom: 15px;
+}
+.win-art span {
+  display: block;
+  width: 46%;
+  color: #ffc62f;
+  font: 900 14px QuestDisplay;
+}
+.desk-art {
+  background: #faf0de url(/assets/desk.jpeg) center/cover;
+  color: #004337;
+  font-size: clamp(16px, 4vw, 22px);
+  font-weight: 800;
+  margin-bottom: 16px;
+  padding: 13% 4%;
+}
+.room-head {
+  background: #003540 url(/assets/planet.jpeg) right center/auto 100% no-repeat;
+  min-height: 185px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+}
+.room-head p {
+  max-width: 65%;
+  font-weight: 600;
+  text-shadow: 0 1px 4px #003540;
+}
+.focus-tip {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 6% 55% 6% 6%;
+  color: #003d36;
+  background: linear-gradient(
+    90deg,
+    #dcffdeef 0%,
+    #dcffdeb8 34%,
+    transparent 55%
+  );
+}
+.focus-tip p:last-child {
+  color: #105a4c;
+  font-weight: 600;
+}
+.game-invite,
+.flight {
+  color: white;
+  border: 1px solid #bda2ff99;
+  border-radius: 22px;
+  background:
+    linear-gradient(100deg, #361764fa, #43229198),
+    url(/assets/universe.jpeg) center 35% / cover;
+  padding: 15px 22px;
+  box-shadow:
+    inset 0 1px #fff2,
+    0 6px 16px #00142155;
+}
+.game-invite {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 15px;
+  cursor: pointer;
+}
+.game-invite b,
+.game-invite small {
+  display: block;
+}
+.game-invite b {
+  font-size: 18px;
+  color: #fff;
+}
+.game-invite small {
+  font-size: 13px;
+  color: #ece4ff;
+}
+.game-pad,
+.play-now {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+.game-pad {
+  background: #caef77;
+  color: #14342e;
+  box-shadow: 0 4px #57a076;
+  border-radius: 16px;
+  width: 50px;
+  height: 50px;
+  flex-shrink: 0;
+  transform: rotate(-7deg);
+}
+.play-now {
+  margin-left: auto;
+  color: #ffda5f;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.flight .field {
+  background: url(/assets/universe.jpeg) center/cover;
+  border-radius: 18px;
+  box-shadow: inset 0 0 0 2px #a0fdee4d;
+  width: 100%;
+  max-width: 880px;
+  align-self: center;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+.flight .field:active {
+  cursor: grabbing;
+}
+.flight h3 {
+  color: #cbff89;
+}
+.flight p {
+  font-size: 15px;
+}
+.sim .receipt {
+  background:
+    radial-gradient(circle at 100% 0%, #117565, transparent 70%), #052e40;
+}
+.sim input[type="range"] {
+  accent-color: #047664;
+}
+@media (max-width: 760px) {
+  .launch {
+    background-position: right top;
+    background-size: 100% auto;
+    padding: 17px;
+  }
+  .launch:before {
+    background:
+      linear-gradient(0deg, #003440 25%, transparent 55%),
+      linear-gradient(90deg, #003440dd, transparent 65%);
+  }
+  .launch .brief > div:first-child {
+    font-size: 10px;
+    gap: 4px;
+    max-width: 60%;
+  }
+  .launch .brief > div:first-child span {
+    max-width: 74px;
+  }
+  .launch h1 {
+    font-size: clamp(31px, 9vw, 50px);
+    margin: 18px 0 9px;
+  }
+  .launch h2 {
+    max-width: 56%;
+    font-size: clamp(16px, 4vw, 22px);
+    line-height: 1.3;
+  }
+  .launch p {
+    font-size: 13px;
+    max-width: 52%;
+    line-height: 1.55;
+  }
+  .launch .actions {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 12px;
+    margin-top: 16px;
+  }
+  .room-head {
+    background-size: 100% auto;
+    background-position: top right;
+  }
+  .room-head p {
+    max-width: 53%;
+    font-size: 13px;
+  }
+  .impact-banner {
+    padding: 23px 4%;
+    background-size: cover;
+  }
+  .impact-banner h2 {
+    font-size: 18px;
+  }
+  .game-invite,
+  .flight {
+    padding: 13px;
+    gap: 10px;
+  }
+  .game-pad {
+    width: 38px;
+    height: 38px;
+    border-radius: 13px;
+  }
+  .game-invite b {
+    font-size: 15px;
+  }
+  .game-invite small {
+    font-size: 11px;
+  }
+  .play-now {
+    font-size: 13px;
+    gap: 0;
+  }
+}
+@media (max-width: 365px) {
+  .game-pad {
+    display: none;
+  }
+  .flight .primary,
+  .flight .secondary {
+    padding: 9px 12px;
+  }
+  .focus-tip p {
+    font-size: 12px;
+  }
+}
+
+.launch h2,
+.launch p {
+  text-wrap: balance;
+}
+.flight {
+  scroll-margin-bottom: 90px;
+}
+main fieldset button,
+main fieldset label {
+  min-height: 44px;
+}
+@media (min-width: 760px) and (max-height: 850px) {
+  .camera-view {
+    max-height: clamp(218px, 42vh, 355px);
+  }
+  .camera-view > img[alt=""] {
+    object-position: center 45%;
+  }
+}
+@media (max-width: 460px) {
+  .launch h2 {
+    max-width: 54%;
+    font-size: 17px;
+  }
+  .launch p {
+    max-width: 56%;
+  }
+  .room-head p {
+    max-width: 62%;
+  }
 }

@@ -6,34 +6,53 @@ import { useCallback, useEffect, useState } from "react";
 import { useApp } from "@/components/AppContext";
 import { EcoIcon } from "@/components/EcoIcon";
 import { ecoApi } from "@/lib/api";
-import { HOME_TYPES } from "@/lib/format";
+import { fmtBangkokDateTime, HOME_TYPES } from "@/lib/format";
 import type { MetaStatusResponse, UserData } from "@/lib/types";
 
 export default function ProfilePage() {
-  const { applianceOptions, refreshUser, setTotalXp, toast } = useApp();
+  const { applianceOptions, refreshUser, setTotalXp, toast, sessionVersion } = useApp();
   const [prof, setProf] = useState<UserData | null>(null);
   const [xpData, setXpData] = useState<Awaited<ReturnType<typeof ecoApi.getXpHistory>> | null>(null);
   const [meta, setMeta] = useState<MetaStatusResponse | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [name, setName] = useState("");
   const [homeType, setHomeType] = useState("หอพัก");
   const [owned, setOwned] = useState<string[]>([]);
 
   const load = useCallback(async () => {
-    const [p, x, m] = await Promise.all([ecoApi.getProfile(), ecoApi.getXpHistory(), ecoApi.getMetaStatus()]);
-    setProf(p);
-    setXpData(x);
-    setMeta(m);
-    setName(p.display_name);
-    setHomeType(p.profile.home_type);
-    setOwned(p.appliances.map((a) => a.appliance_th));
-    setTotalXp(p.level.total_xp);
-  }, [setTotalXp]);
+    try {
+      setLoadError(null);
+      const [p, x, m] = await Promise.all([ecoApi.getProfile(), ecoApi.getXpHistory(), ecoApi.getMetaStatus()]);
+      setProf(p);
+      setXpData(x);
+      setMeta(m);
+      setName(p.display_name);
+      setHomeType(p.profile.home_type);
+      setOwned(p.appliances.map((a) => a.appliance_th));
+      setTotalXp(p.level.total_xp);
+    } catch (e) {
+      const msg = (e as Error).message || "ไม่สามารถโหลดข้อมูลโปรไฟล์ได้";
+      setLoadError(msg);
+      toast(msg, "error");
+    }
+  }, [setTotalXp, toast]);
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, sessionVersion]);
 
   if (!prof || !xpData || !meta) {
+    if (loadError) {
+      return (
+        <div className="cosmic-glass rounded-[24px] p-6 text-center text-sm text-[#ff9b9b] font-bold flex flex-col items-center gap-3">
+          <span>{loadError}</span>
+          <button type="button" onClick={() => void load()} className="px-5 py-2 rounded-2xl btn-3d-gold text-xs">
+            ลองโหลดใหม่
+          </button>
+        </div>
+      );
+    }
     return <div className="text-center py-16 text-sm text-[#e9d5ff] font-semibold">กำลังโหลดโปรไฟล์...</div>;
   }
 
@@ -43,9 +62,16 @@ export default function ProfilePage() {
       : ["หลอดไฟ", "เครื่องปรับอากาศ", "พัดลม", "ตู้เย็น (2 ประตู)", "โทรทัศน์", "หม้อหุงข้าว", "เครื่องซักผ้า", "เครื่องทำน้ำอุ่น"];
 
   async function save() {
+    if (saving) return;
+    const cleanName = name.trim();
+    if (!cleanName) {
+      toast("กรุณาระบุชื่อที่ต้องการแสดง", "error");
+      return;
+    }
+    setSaving(true);
     try {
       await ecoApi.updateProfile({
-        display_name: name.trim(),
+        display_name: cleanName,
         home_type: homeType,
         appliances: owned.map((n) => ({ appliance_th: n, quantity: 1 })),
       });
@@ -54,6 +80,8 @@ export default function ProfilePage() {
       toast("บันทึกโปรไฟล์และปรับภารกิจให้ตรงอุปกรณ์แล้ว!");
     } catch (e) {
       toast((e as Error).message, "error");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -142,8 +170,8 @@ export default function ProfilePage() {
               );
             })}
           </div>
-          <button type="button" onClick={() => void save()} className="w-full py-3 rounded-2xl btn-3d-gold text-sm">
-            บันทึกการเปลี่ยนแปลง
+          <button type="button" disabled={saving} onClick={() => void save()} className="w-full py-3 rounded-2xl btn-3d-gold text-sm disabled:opacity-60">
+            {saving ? "กำลังบันทึก..." : "บันทึกการเปลี่ยนแปลง"}
           </button>
         </section>
       </div>
@@ -193,7 +221,7 @@ export default function ProfilePage() {
                 <div className="min-w-0">
                   <div className="text-xs font-bold text-white">{t.description}</div>
                   <div className="text-[11px] text-[#c4b5fd]/80">
-                    {t.created_at.slice(0, 16).replace("T", " ")} {t.evidence_level ? `· ${t.evidence_level}` : ""}
+                    {fmtBangkokDateTime(t.created_at)} {t.evidence_level ? `· ${t.evidence_level}` : ""}
                   </div>
                 </div>
                 <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-b from-[#ffeb7a] to-[#ffc83d] text-[#1c0b3d] text-xs font-extrabold shrink-0">

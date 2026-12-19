@@ -1,7 +1,8 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { ecoApi } from "@/lib/api";
+import { ecoApi, onSessionReset } from "@/lib/api";
 import type { MetaStatusResponse, RewardPayload, UserData } from "@/lib/types";
 
 interface ToastItem {
@@ -14,6 +15,7 @@ interface AppContextValue {
   ready: boolean;
   bootError: string | null;
   user: UserData | null;
+  sessionVersion: number;
   meta: MetaStatusResponse | null;
   applianceOptions: string[];
   recyclingOptions: Array<{ item_th: string; factor_value: number; factor_unit: string }>;
@@ -37,9 +39,11 @@ interface AppContextValue {
 const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
   const [ready, setReady] = useState(false);
   const [bootError, setBootError] = useState<string | null>(null);
   const [user, setUser] = useState<UserData | null>(null);
+  const [sessionVersion, setSessionVersion] = useState(0);
   const [meta, setMeta] = useState<MetaStatusResponse | null>(null);
   const [applianceOptions, setApplianceOptions] = useState<string[]>([]);
   const [recyclingOptions, setRecyclingOptions] = useState<
@@ -50,7 +54,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [coachOpen, setCoachOpen] = useState(false);
   const [reward, setReward] = useState<RewardPayload | null>(null);
   const [lastScanVision, setLastScanVision] = useState<Record<string, unknown> | null>(null);
-  const [showOnboarding, setShowOnboarding] = useState(false);
+  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
 
   const toast = useCallback((message: string, kind: "default" | "error" | "gold" = "default") => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
@@ -59,6 +63,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 3200);
   }, []);
+
+  useEffect(() => {
+    return onSessionReset((newUser) => {
+      setUser(newUser);
+      setTotalXp(newUser.level.total_xp);
+      setLastScanVision(null);
+      setOnboardingDismissed(false);
+      setSessionVersion((v) => v + 1);
+      toast("เซสชันเดิมหมดอายุหรือถูกรีเซ็ต ระบบสร้างเซสชันใหม่ให้แล้ว", "gold");
+    });
+  }, [toast]);
 
   const boot = useCallback(async () => {
     setReady(false);
@@ -74,9 +89,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setMeta(m);
       setApplianceOptions(apps.appliances || []);
       setRecyclingOptions(apps.recycling_items || []);
-      if (!u.profile.onboarding_completed && typeof window !== "undefined" && window.location.pathname !== "/demo-impact") {
-        setShowOnboarding(true);
-      }
+      setOnboardingDismissed(Boolean(u.profile.onboarding_completed));
       setReady(true);
     } catch (err) {
       setBootError((err as Error).message || "ไม่สามารถเชื่อมต่อ FastAPI Backend ได้ (พอร์ต 8000)");
@@ -92,12 +105,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const u = await ecoApi.getProfile();
     setUser(u);
     setTotalXp(u.level.total_xp);
+    if (u.profile.onboarding_completed) {
+      setOnboardingDismissed(true);
+    }
   }, []);
+
+  const showOnboarding = Boolean(
+    ready &&
+      !bootError &&
+      user &&
+      !user.profile.onboarding_completed &&
+      !onboardingDismissed &&
+      !pathname?.startsWith("/demo-impact")
+  );
 
   const value: AppContextValue = {
     ready,
     bootError,
     user,
+    sessionVersion,
     meta,
     applianceOptions,
     recyclingOptions,
@@ -114,7 +140,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     lastScanVision,
     setLastScanVision,
     showOnboarding,
-    completeOnboarding: () => setShowOnboarding(false),
+    completeOnboarding: () => setOnboardingDismissed(true),
     retryBoot: () => void boot(),
   };
 

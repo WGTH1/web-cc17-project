@@ -3,12 +3,14 @@
 import { BookOpen, ChevronDown, ScanLine, Search, SearchX, Star, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { useApp } from "@/components/AppContext";
 import { EcoIcon } from "@/components/EcoIcon";
 import { ecoApi } from "@/lib/api";
-import { fmt } from "@/lib/format";
+import { fmt, fmtBangkokDate } from "@/lib/format";
 import type { EcoDexProduct, EcoDexResponse } from "@/lib/types";
 
 export default function EcoDexPage() {
+  const { sessionVersion } = useApp();
   const [data, setData] = useState<EcoDexResponse | null>(null);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("all");
@@ -26,11 +28,20 @@ export default function EcoDexPage() {
   }, []);
 
   useEffect(() => {
+    let active = true;
     const timer = window.setTimeout(() => {
-      ecoApi.getEcoDex({ search, category, filter_status: filterStatus }).then(setData).catch(() => undefined);
+      ecoApi
+        .getEcoDex({ search, category, filter_status: filterStatus })
+        .then((res) => {
+          if (active) setData(res);
+        })
+        .catch(() => undefined);
     }, 200);
-    return () => window.clearTimeout(timer);
-  }, [search, category, filterStatus]);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [search, category, filterStatus, sessionVersion]);
 
   const prog = data?.progress || { discovered_categories: 0, total_categories: 27 };
   const pct = prog.total_categories ? Math.round((prog.discovered_categories / prog.total_categories) * 100) : 0;
@@ -166,7 +177,7 @@ export default function EcoDexPage() {
                 {item.model ? `${item.brand} ${item.model}` : item.category_th}
               </div>
               <div className={`text-[11px] ${item.discovered ? "text-[#4c3775]" : "text-[#c4b5fd]"}`}>
-                {item.discovered ? `พบ ${(item.discovered_at || "").slice(0, 10)}` : item.model ? item.category_th : "ยังไม่ค้นพบ"}
+                {item.discovered ? `พบ ${fmtBangkokDate(item.discovered_at)}` : item.model ? item.category_th : "ยังไม่ค้นพบ"}
               </div>
               {item.discovered && item.label5_stars ? (
                 <div className="flex gap-0.5">

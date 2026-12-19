@@ -44,8 +44,9 @@ function QuestRowIcon({ mission }: { mission: DailyMission }) {
 
 export default function QuestsPage() {
   const router = useRouter();
-  const { setTotalXp, showReward, toast } = useApp();
+  const { setTotalXp, showReward, toast, sessionVersion } = useApp();
   const [data, setData] = useState<MissionsTodayResponse | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [detail, setDetail] = useState<DailyMission | null>(null);
   const [actionMission, setActionMission] = useState<DailyMission | null>(null);
   const [quizMission, setQuizMission] = useState<DailyMission | null>(null);
@@ -55,30 +56,45 @@ export default function QuestsPage() {
   const [selectedQuizIdx, setSelectedQuizIdx] = useState<number | null>(null);
   const [quizFeedback, setQuizFeedback] = useState<{
     isCorrect: boolean;
+    alreadySubmitted?: boolean;
     correctIndex: number;
     explanation: string;
     sourceTitle: string;
     sourceUrl: string;
     xpAwarded: number;
     bonusXp: number;
+    message?: string;
     achievements?: Array<{ code: string; title: string; xp_bonus: number }>;
   } | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
+      setLoadError(null);
       const res = await ecoApi.getMissionsToday();
       setData(res);
     } catch (e) {
-      toast((e as Error).message, "error");
+      const msg = (e as Error).message;
+      setLoadError(msg);
+      toast(msg, "error");
     }
   }, [toast]);
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, sessionVersion]);
 
   if (!data) {
+    if (loadError) {
+      return (
+        <div className="cosmic-glass rounded-[24px] p-6 text-center text-sm text-[#ff9b9b] font-bold flex flex-col items-center gap-3">
+          <span>{loadError}</span>
+          <button type="button" onClick={() => void load()} className="px-5 py-2 rounded-2xl btn-3d-gold text-xs">
+            ลองโหลดภารกิจใหม่
+          </button>
+        </div>
+      );
+    }
     return (
       <div className="flex flex-col items-center justify-center py-16 gap-3 text-[#e9d5ff] font-semibold">
         <img src="/assets/space-bird-jetpack.png" alt="กำลังโหลด" className="w-24 animate-float" />
@@ -88,6 +104,7 @@ export default function QuestsPage() {
   }
 
   const { daily_goal: goal, missions, rules } = data;
+  const hasAvailable = missions.some((m) => m.status === "AVAILABLE");
   const groups = [
     {
       key: "DISCOVERY" as const,
@@ -117,34 +134,63 @@ export default function QuestsPage() {
   const featuredId = missions.find((m) => m.mission_type === "ACTION" && m.status === "AVAILABLE")?.daily_mission_id;
 
   async function handleSwap(id: number) {
+    if (busy) return;
     setBusy(true);
     try {
       const updated = await ecoApi.swapMission(id);
-      setData(updated);
+      setData((prev) => ({
+        goal_date: updated.goal_date || prev?.goal_date || "",
+        daily_goal: updated.daily_goal,
+        missions: updated.missions,
+        rules: updated.rules || prev?.rules || {
+          pick_target: 3,
+          pool_size: 6,
+          bonus_xp: 30,
+          requires_action_for_bonus: true,
+          max_daily_discovery_xp: 10,
+          max_daily_swaps: 2,
+          reset_time: "00:00 Asia/Bangkok",
+        },
+      }));
       setDetail(null);
       setSwapPickerOpen(false);
       toast("เปลี่ยนภารกิจเรียบร้อยแล้ว!");
     } catch (e) {
       toast((e as Error).message, "error");
+      const status = (e as { status?: number }).status;
+      if (status === 404 || status === 400) {
+        setDetail(null);
+        setSwapPickerOpen(false);
+        await load();
+      }
     } finally {
       setBusy(false);
     }
   }
 
   async function handleActionSubmit() {
-    if (!actionMission) return;
+    if (!actionMission || busy) return;
+    let hrs: number | null = null;
+    if (actionMission.impact) {
+      const parsed = Number(hoursInput);
+      if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 24) {
+        toast("กรุณาระบุจำนวนชั่วโมงระหว่าง 0.5 ถึง 24 ชั่วโมง", "error");
+        return;
+      }
+      hrs = parsed;
+    }
     setBusy(true);
     try {
       const res = await ecoApi.completeMission(actionMission.daily_mission_id, {
         idempotency_key: makeIdempotencyKey(`act_${actionMission.daily_mission_id}`),
-        note: noteInput || null,
-        hours_reduced: actionMission.impact ? Number(hoursInput || 1) : null,
+        note: noteInput.trim() || null,
+        hours_reduced: hrs,
         evidence_level: "SELF_REPORTED",
       });
       if (res.total_xp != null) setTotalXp(res.total_xp);
       setActionMission(null);
       showReward({
-        title: "ภารกิจสำเร็จ!",
+        title: res.already_submitted ? "บันทึกภารกิจไปแล้ว" : "ภารกิจสำเร็จ!",
         subtitle: actionMission.title,
         xpAwarded: res.xp_awarded,
         bonusXp: res.bonus_xp_awarded,
@@ -155,13 +201,18 @@ export default function QuestsPage() {
       await load();
     } catch (e) {
       toast((e as Error).message, "error");
+      const status = (e as { status?: number }).status;
+      if (status === 404 || status === 400) {
+        setActionMission(null);
+        await load();
+      }
     } finally {
       setBusy(false);
     }
   }
 
   async function handleQuizSubmit() {
-    if (!quizMission || selectedQuizIdx === null) return;
+    if (!quizMission || selectedQuizIdx === null || busy) return;
     setBusy(true);
     try {
       const res = await ecoApi.submitQuiz(quizMission.daily_mission_id, {
@@ -171,16 +222,28 @@ export default function QuestsPage() {
       if (res.total_xp != null) setTotalXp(res.total_xp);
       setQuizFeedback({
         isCorrect: res.is_correct,
+        alreadySubmitted: res.already_submitted,
         correctIndex: res.correct_index,
         explanation: res.explanation_th,
         sourceTitle: res.source_title,
         sourceUrl: res.source_url,
         xpAwarded: res.xp_awarded,
         bonusXp: res.bonus_xp_awarded,
+        message: res.message,
         achievements: res.new_achievements,
       });
+      if (res.is_correct) {
+        await load();
+      }
     } catch (e) {
       toast((e as Error).message, "error");
+      const status = (e as { status?: number }).status;
+      if (status === 404 || status === 400) {
+        setQuizMission(null);
+        setQuizFeedback(null);
+        setSelectedQuizIdx(null);
+        await load();
+      }
     } finally {
       setBusy(false);
     }
@@ -188,6 +251,7 @@ export default function QuestsPage() {
 
   return (
     <>
+      <a className="room-line" href="/room">ภารกิจส่วนตัว 7 วัน <b>ดูแผนและบันทึกวันนี้ →</b></a>
       <div className="text-center">
         <h2 className="flex items-center justify-center gap-2 text-2xl font-extrabold text-white glow-title">
           <Sparkles className="w-5 h-5 text-[#ffc83d]" />
@@ -276,7 +340,7 @@ export default function QuestsPage() {
 
       <button
         type="button"
-        disabled={goal.swaps_remaining <= 0}
+        disabled={goal.swaps_remaining <= 0 || busy || !hasAvailable}
         onClick={() => setSwapPickerOpen(true)}
         className="w-full md:max-w-[420px] md:mx-auto min-h-[54px] rounded-[20px] btn-3d-gold text-base flex items-center justify-center gap-2 disabled:opacity-50"
       >
@@ -348,6 +412,8 @@ export default function QuestsPage() {
                 </button>
                 <button
                   type="button"
+                  aria-label="เปลี่ยนภารกิจนี้"
+                  title="เปลี่ยนภารกิจนี้"
                   disabled={goal.swaps_remaining <= 0 || busy}
                   onClick={() => void handleSwap(detail.daily_mission_id)}
                   className="px-4 py-3 rounded-2xl bg-[#ede9fe] text-[#5b2bb5] disabled:opacity-50"
@@ -414,7 +480,15 @@ export default function QuestsPage() {
           <div className="w-full max-w-[430px] max-h-[90dvh] overflow-y-auto cosmic-light-card rounded-[26px] p-4 sm:p-5 shadow-2xl animate-pop">
             <div className="flex items-center justify-between mb-2">
               <span className="px-3 py-1 rounded-full bg-[#5b2bb5] text-white text-xs font-bold">ควิซความรู้พลังงาน</span>
-              <button type="button" onClick={() => setQuizMission(null)} className="w-9 h-9 rounded-full bg-[#ede9fe] grid place-items-center">
+              <button
+                type="button"
+                onClick={() => {
+                  setQuizMission(null);
+                  setQuizFeedback(null);
+                  setSelectedQuizIdx(null);
+                }}
+                className="w-9 h-9 rounded-full bg-[#ede9fe] grid place-items-center"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -465,8 +539,17 @@ export default function QuestsPage() {
                     const fb = quizFeedback;
                     setQuizMission(null);
                     setQuizFeedback(null);
-                    showReward({ title: "ตอบถูกสุดยอด!", subtitle: m.title, xpAwarded: fb.xpAwarded, bonusXp: fb.bonusXp, achievements: fb.achievements || [] });
-                    void load();
+                    setSelectedQuizIdx(null);
+                    if (!fb.alreadySubmitted) {
+                      showReward({
+                        title: "ตอบถูกสุดยอด!",
+                        subtitle: m.title,
+                        xpAwarded: fb.xpAwarded,
+                        bonusXp: fb.bonusXp,
+                        achievements: fb.achievements || [],
+                        extraNote: fb.xpAwarded === 0 ? fb.message : undefined,
+                      });
+                    }
                   } else {
                     setSelectedQuizIdx(null);
                     setQuizFeedback(null);
@@ -477,7 +560,15 @@ export default function QuestsPage() {
               }}
               className="w-full py-3 rounded-2xl btn-3d-gold text-sm mt-3 disabled:opacity-50"
             >
-              {quizFeedback ? (quizFeedback.isCorrect ? "ปิดและรับรางวัล" : "ลองใหม่อีกครั้ง") : busy ? "กำลังตรวจคำตอบ..." : `ส่งคำตอบ (+${quizMission.xp_reward} XP)`}
+              {quizFeedback
+                ? quizFeedback.isCorrect
+                  ? quizFeedback.alreadySubmitted
+                    ? "ปิดหน้าต่าง"
+                    : "ปิดและรับรางวัล"
+                  : "ลองใหม่อีกครั้ง"
+                : busy
+                ? "กำลังตรวจคำตอบ..."
+                : `ส่งคำตอบ (+${quizMission.xp_reward} XP)`}
             </button>
           </div>
         </div>

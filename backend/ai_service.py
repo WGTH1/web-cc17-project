@@ -45,6 +45,7 @@ VISION_PROMPT_TH = """วิเคราะห์ภาพเครื่อง�
   "brand": "",
   "model": "",
   "watt": null,
+  "annual": null,
   "has_label5": null,
   "label5_stars": null,
   "confidence": 0,
@@ -52,6 +53,8 @@ VISION_PROMPT_TH = """วิเคราะห์ภาพเครื่อง�
   "needs_confirmation": false
 }
 กติกาเข้มงวด:
+- annual อ่านเฉพาะหน่วยไฟ kWh/ปี ที่เห็นชัด ห้ามใช้บาท/ปีแทน ห้ามคำนวณเอง
+- watt ใช้เฉพาะกำลังไฟขาเข้าหน่วย W ห้ามใช้ BTU หรือกำลังขาออก
 - ห้ามเดายี่ห้อ รุ่น หรือกำลังไฟ (watt) หากมองไม่เห็นชัดเจนให้ใส่ค่า "" หรือ null และตั้ง needs_confirmation = true
 - appliance_type ให้ใช้ภาษาไทยมาตรฐาน เช่น หลอด LED, เครื่องปรับอากาศ, พัดลม, ตู้เย็น, โทรทัศน์, หม้อหุงข้าว, เครื่องซักผ้า, เครื่องทำน้ำอุ่น, ไมโครเวฟ
 - confidence เป็นตัวเลข 0.0 ถึง 1.0
@@ -117,6 +120,13 @@ def _normalize_vision_payload(data: Optional[dict]) -> dict:
         base["watt"] = float(w) if w not in (None, "") else None
     except (ValueError, TypeError):
         base["watt"] = None
+    if base["watt"] is not None and not 0 < base["watt"] <= 25000:
+        base["watt"] = None
+    try:
+        annual = float(data.get("annual") or 0)
+        base["annual"] = annual if 0 < annual <= 100000 else None
+    except (ValueError, TypeError):
+        base["annual"] = None
     hl5 = data.get("has_label5")
     base["has_label5"] = hl5 if isinstance(hl5, bool) else None
     try:
@@ -134,8 +144,8 @@ def _normalize_vision_payload(data: Optional[dict]) -> dict:
     return base
 
 
-async def analyze_appliance_vision(image_bytes: bytes, mime_type: str = "image/jpeg") -> dict:
-    """Analyze appliance / Label No. 5 image using configured Vision AI provider."""
+async def analyze_appliance_vision(image_bytes: bytes, mime_type: str = "image/jpeg", mode: str = "device") -> dict:
+    prompt = VISION_PROMPT_TH + ("\nเน้นอ่านสติกเกอร์และฉลาก ถอดข้อความที่เห็นลง visible_evidence" if mode == "label" else "\nเน้นจำแนกประเภทจากตัวเครื่อง")
     provider = active_ai_provider()
     b64 = base64.b64encode(image_bytes).decode("ascii")
 
@@ -145,7 +155,7 @@ async def analyze_appliance_vision(image_bytes: bytes, mime_type: str = "image/j
             "contents": [
                 {
                     "parts": [
-                        {"text": VISION_PROMPT_TH},
+                        {"text": prompt},
                         {"inline_data": {"mime_type": mime_type, "data": b64}},
                     ]
                 }
@@ -175,7 +185,7 @@ async def analyze_appliance_vision(image_bytes: bytes, mime_type: str = "image/j
                 {
                     "role": "user",
                     "content": [
-                        {"type": "text", "text": VISION_PROMPT_TH},
+                        {"type": "text", "text": prompt},
                         {"type": "image_url", "image_url": {"url": f"data:{mime_type};base64,{b64}"}},
                     ],
                 }
@@ -335,7 +345,10 @@ def _run_local_grounded_agent(db: Session, user: User, message: str, last_scan: 
     elif ("ลดค่าไฟ" in msg and ("บาท" in msg or re.search(r"\d+", msg))) or "แผนประหยัด" in msg:
         m_num = re.search(r"(\d+(?:\.\d+)?)\s*บาท", msg) or re.search(r"(\d+(?:\.\d+)?)", msg)
         target = float(m_num.group(1)) if m_num else 200.0
-        plan = call("suggest_energy_saving_plan", {"target_baht_month": target})
+        plan = call(
+            "suggest_energy_saving_plan",
+            {"target_baht_month": target, **({"exclude_ac": True} if explicit_no_ac else {})},
+        )
         parts.append(
             f"เพื่อลดค่าไฟให้ได้ {target:g} บาท/เดือน คุณต้องลดการใช้ไฟประมาณ {plan['target_kwh_month']} kWh/เดือน "
             f"({plan['target_kwh_day']} kWh/วัน) ซึ่งช่วยลดคาร์บอนได้ราว {plan['target_co2_month_kg']} kgCO2eq/เดือน "
@@ -359,7 +372,7 @@ def _run_local_grounded_agent(db: Session, user: User, message: str, last_scan: 
             )
 
     # Case 3: Specific "reduce fan/AC/bulb by X hours" carbon impact calculation
-    elif any(k in msg for k in ("ลดเวลา", "ลดการเปิด", "เปิดน้อยลง", "ปิดเร็วขึ้น", "ลดคาร์บอนได้เท่า", "กินไฟเท่า")):
+    elif any(k in msg for k in ("ลดเวลา", "ลดการเปิด", "เปิดน้อยลง", "ปิดเร็วขึ้น", "ลดคาร์บอนได้เท่า", "กินไฟเท่า", "เสียกี่บาท", "ค่าไฟเท่า")):
         hours_m = re.search(r"(\d+(?:\.\d+)?)\s*(?:ชม\.?|ชั่วโมง|hr)", msg)
         watt_m = re.search(r"(\d+(?:\.\d+)?)\s*(?:w|วัตต์)", lower)
         hours = float(hours_m.group(1)) if hours_m else None
@@ -388,10 +401,22 @@ def _run_local_grounded_agent(db: Session, user: User, message: str, last_scan: 
         if watt is None and appliance_kw:
             db_info = call("search_appliance_database", {"appliance": appliance_kw})
             cf_list = db_info.get("csv3_defaults", [])
-            if cf_list and cf_list[0].get("watt"):
+            if appliance_kw == "พัดลม":
+                matches = [c for c in cf_list if c["option"] in msg]
+                if len(matches) == 1:
+                    cf_list = matches
+            if len({c.get("watt") for c in cf_list}) > 1:
+                parts.append("ใช้ขนาดไหนครับ? ลองระบุขนาดหรือวัตต์พร้อมชั่วโมงอีกครั้ง เช่น พัดลม 16 นิ้ว เปิด 8 ชั่วโมงเสียกี่บาท")
+                for c in cf_list[:4]:
+                    if c.get("watt") and hours is not None:
+                        reduced = "ลด" in msg
+                        r = call("calculate_carbon_impact" if reduced else "calculate_energy_usage",
+                                 {"watt": c["watt"], "hours_reduced" if reduced else "hours": hours, "quantity": 1, "days": 1})
+                        parts.append(f"• {c['option']} ({c['watt']} W) {'ลดได้' if reduced else 'ใช้'} {r.get('saved_baht', r.get('cost_baht'))} บาท · {r.get('saved_carbon_kg', r.get('carbon_kg'))} kgCO2eq")
+            elif cf_list and cf_list[0].get("watt"):
                 watt = float(cf_list[0]["watt"])
                 source_note = f"อ้างอิงกำลังไฟค่าเริ่มต้น CSV 3: {cf_list[0]['item_th']} ({cf_list[0]['option']}) = {watt:g} W"
-            elif db_info.get("csv2_samples"):
+            elif len({c["watt_each"] for c in db_info.get("csv2_samples", [])}) == 1:
                 watt = float(db_info["csv2_samples"][0]["watt_each"])
                 source_note = f"อ้างอิงกำลังไฟตัวอย่าง CSV 2: {db_info['csv2_samples'][0]['option']} = {watt:g} W"
         elif watt is None and last_scan and last_scan.get("watt"):

@@ -30,25 +30,72 @@ function setToken(token: string) {
   }
 }
 
+function clearToken() {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function makeIdempotencyKey(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
-let _sessionRefreshPromise: Promise<string | null> | null = null;
+type SessionResetListener = (user: UserData) => void;
+const _sessionResetListeners = new Set<SessionResetListener>();
 
-async function refreshSessionToken(): Promise<string | null> {
+export function onSessionReset(listener: SessionResetListener): () => void {
+  _sessionResetListeners.add(listener);
+  return () => {
+    _sessionResetListeners.delete(listener);
+  };
+}
+
+function notifySessionReset(user: UserData) {
+  _sessionResetListeners.forEach((fn) => fn(user));
+}
+
+let _sessionRefreshPromise: Promise<string | null> | null = null;
+let _ensureSessionPromise: Promise<UserData> | null = null;
+
+function extractErrorDetail(data: unknown, status: number): string {
+  const raw = (data as { detail?: unknown } | null)?.detail;
+  if (typeof raw === "string" && raw.trim()) return raw;
+  if (Array.isArray(raw) && raw.length > 0) {
+    const first = raw[0] as { msg?: unknown; loc?: unknown };
+    if (first && typeof first.msg === "string") {
+      const field = Array.isArray(first.loc) ? first.loc.filter((p) => p !== "body").join(".") : "";
+      return field ? `ข้อมูลไม่ถูกต้อง (${field}): ${first.msg}` : `ข้อมูลไม่ถูกต้อง: ${first.msg}`;
+    }
+  }
+  if (status === 404 && !raw) {
+    return "ยังไม่พบ FastAPI Backend บนเซิร์ฟเวอร์นี้ (404) — หากเปิดบน Vercel กรุณา Deploy โปรเจกต์ Backend แล้วตั้งค่า FASTAPI_URL ใน Environment Variables แล้ว Redeploy";
+  }
+  return `เกิดข้อผิดพลาด (${status})`;
+}
+
+async function refreshSessionToken(staleToken: string | null): Promise<string | null> {
+  // Another request already refreshed to a newer token; reuse it without creating a duplicate user
+  const current = getToken();
+  if (current && current !== staleToken) {
+    return current;
+  }
   if (_sessionRefreshPromise) return _sessionRefreshPromise;
   _sessionRefreshPromise = (async () => {
     try {
       const res = await fetch("/api/auth/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        cache: "no-store",
         body: JSON.stringify({}),
       });
       if (!res.ok) return null;
-      const created = (await res.json()) as { token?: string };
+      const created = (await res.json()) as { token?: string; user?: UserData };
       if (created?.token) {
         setToken(created.token);
+        if (created.user) notifySessionReset(created.user);
         return created.token;
       }
       return null;
@@ -61,21 +108,26 @@ async function refreshSessionToken(): Promise<string | null> {
   return _sessionRefreshPromise;
 }
 
-async function apiRequest<T>(path: string, options: RequestInit = {}, _retried401 = false): Promise<T> {
+export async function apiRequest<T>(
+  path: string,
+  options: RequestInit = {},
+  _retried401 = false,
+  _skipAutoRefresh = false
+): Promise<T> {
   const headers = new Headers(options.headers || undefined);
-  const token = getToken();
-  if (token) headers.set("X-EcoQuest-Token", token);
+  const tokenUsed = getToken();
+  if (tokenUsed) headers.set("X-EcoQuest-Token", tokenUsed);
   if (options.body && !(options.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
 
-  const res = await fetch(path, { ...options, headers });
-  if (res.status === 401 && !_retried401 && path !== "/api/auth/session") {
-    // Recover cleanly if a serverless instance recycled an ephemeral session store
-    if (typeof window !== "undefined") window.localStorage.removeItem(TOKEN_KEY);
-    const newToken = await refreshSessionToken();
+  const res = await fetch(path, { cache: "no-store", ...options, headers });
+  if (res.status === 401 && !_retried401 && !_skipAutoRefresh && path !== "/api/auth/session") {
+    // Only clear storage if it still holds the exact stale token we sent
+    if (getToken() === tokenUsed) clearToken();
+    const newToken = await refreshSessionToken(tokenUsed);
     if (newToken) {
-      return apiRequest<T>(path, options, true);
+      return apiRequest<T>(path, options, true, _skipAutoRefresh);
     }
   }
   let data: unknown = null;
@@ -85,13 +137,7 @@ async function apiRequest<T>(path: string, options: RequestInit = {}, _retried40
     data = null;
   }
   if (!res.ok) {
-    const detailFromApi = (data as { detail?: string } | null)?.detail;
-    const isMissingBackend = res.status === 404 && !detailFromApi;
-    const detail =
-      detailFromApi ||
-      (isMissingBackend
-        ? "ยังไม่พบ FastAPI Backend บนเซิร์ฟเวอร์นี้ (404) — หากเปิดบน Vercel กรุณา Deploy โปรเจกต์ Backend แล้วตั้งค่า FASTAPI_URL ใน Environment Variables แล้ว Redeploy"
-        : `เกิดข้อผิดพลาด (${res.status})`);
+    const detail = extractErrorDetail(data, res.status);
     const err = new Error(detail) as Error & { status?: number };
     err.status = res.status;
     throw err;
@@ -101,21 +147,27 @@ async function apiRequest<T>(path: string, options: RequestInit = {}, _retried40
 
 export const ecoApi = {
   async ensureSession(): Promise<UserData> {
-    const existing = getToken();
-    if (existing) {
-      try {
-        return await apiRequest<UserData>("/api/profile");
-      } catch (e) {
-        if ((e as { status?: number }).status !== 401) throw e;
-        if (typeof window !== "undefined") window.localStorage.removeItem(TOKEN_KEY);
+    if (_ensureSessionPromise) return _ensureSessionPromise;
+    _ensureSessionPromise = (async () => {
+      const existing = getToken();
+      if (existing) {
+        try {
+          return await apiRequest<UserData>("/api/profile", {}, false, true);
+        } catch (e) {
+          if ((e as { status?: number }).status !== 401) throw e;
+          if (getToken() === existing) clearToken();
+        }
       }
-    }
-    const created = await apiRequest<{ token: string; user: UserData }>("/api/auth/session", {
-      method: "POST",
-      body: JSON.stringify({}),
+      const created = await apiRequest<{ token: string; user: UserData }>("/api/auth/session", {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      setToken(created.token);
+      return created.user;
+    })().finally(() => {
+      _ensureSessionPromise = null;
     });
-    setToken(created.token);
-    return created.user;
+    return _ensureSessionPromise;
   },
 
   getMetaStatus: () => apiRequest<MetaStatusResponse>("/api/meta/status"),
@@ -142,6 +194,7 @@ export const ecoApi = {
     }>(`/api/missions/${id}/complete`, { method: "POST", body: JSON.stringify(payload) }),
   submitQuiz: (id: number, payload: { selected_index: number; idempotency_key: string }) =>
     apiRequest<{
+      already_submitted?: boolean;
       is_correct: boolean;
       correct_index: number;
       explanation_th: string;
@@ -153,10 +206,10 @@ export const ecoApi = {
       total_xp?: number;
       message: string;
     }>(`/api/missions/${id}/quiz`, { method: "POST", body: JSON.stringify(payload) }),
-  analyzeScan: (file: File) => {
+  analyzeScan: (file: File, mode: "device" | "label") => {
     const fd = new FormData();
     fd.append("file", file);
-    return apiRequest<ScanAnalyzeResponse>("/api/scanner/analyze", { method: "POST", body: fd });
+    return apiRequest<ScanAnalyzeResponse>(`/api/scanner/analyze?mode=${mode}`, { method: "POST", body: fd });
   },
   confirmScan: (payload: Record<string, unknown>) =>
     apiRequest<{

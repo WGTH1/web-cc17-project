@@ -179,6 +179,7 @@ export interface EcoDexResponse {
 
 export interface ScanAnalyzeResponse {
   vision_result: {
+    annual?: number | null;
     appliance_type: string;
     brand: string;
     model: string;
@@ -196,6 +197,7 @@ export interface ScanAnalyzeResponse {
     image_phash: string;
     is_duplicate_image: boolean;
     duplicate_reason?: string | null;
+    discovery_cap_reached?: boolean;
     note: string;
   };
   verification: {

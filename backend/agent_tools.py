@@ -5,6 +5,7 @@ import json
 import re
 from typing import Any, Optional
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from backend.calculator import (
@@ -138,8 +139,8 @@ def search_appliance_database(db: Session, appliance: str, brand: Optional[str] 
     exact_product = None
     if model:
         pq = db.query(EgatProduct).filter(EgatProduct.model.isnot(None))
-        exact_product = pq.filter(EgatProduct.model.ilike(f"%{model.strip()}%")).first()
-        if exact_product and brand and exact_product.brand and brand.strip().lower() not in exact_product.brand.lower():
+        exact_product = pq.filter(func.lower(EgatProduct.model) == model.strip().lower()).first()
+        if exact_product and brand and exact_product.brand and brand.strip().lower() != exact_product.brand.lower():
             exact_product = None
 
     app_rows = (
@@ -156,6 +157,7 @@ def search_appliance_database(db: Session, appliance: str, brand: Optional[str] 
         .filter(
             EgatCarbonFactor.factor_type == "electricity",
             (EgatCarbonFactor.item_th.contains(normalized)) | (EgatCarbonFactor.option.contains(q_text)),
+            ~EgatCarbonFactor.option.contains("ไม่ระบุชนิด"),
         )
         .limit(6)
         .all()
@@ -382,7 +384,12 @@ def calculate_carbon_impact_tool(db: Session, data: dict) -> dict:
     return calculate_reduction_by_hours(db, watt=watt, hours_reduced=hours_reduced, quantity=quantity, days=days)
 
 
-def suggest_energy_saving_plan(db: Session, user_id: int, target_baht_month: float = 200.0) -> dict:
+def suggest_energy_saving_plan(
+    db: Session,
+    user_id: int,
+    target_baht_month: float = 200.0,
+    exclude_ac: bool = False,
+) -> dict:
     """Tool 10: Build a grounded monthly saving plan using user's appliances + CSV 2/3 constants."""
     consts = get_energy_constants(db)
     target_baht = max(1.0, float(target_baht_month))
@@ -392,7 +399,7 @@ def suggest_energy_saving_plan(db: Session, user_id: int, target_baht_month: flo
 
     user_apps = db.query(UserAppliance).filter(UserAppliance.user_id == user_id).all()
     owned_names = {a.appliance_th for a in user_apps}
-    has_ac = any("เครื่องปรับอากาศ" in n or "แอร์" in n for n in owned_names) or (not owned_names)
+    has_ac = (not exclude_ac) and (any("เครื่องปรับอากาศ" in n or "แอร์" in n for n in owned_names) or (not owned_names))
 
     # Pull realistic wattage benchmarks directly from CSV 3 (avoid 'ไม่ระบุชนิด' thermal W row for AC)
     def _w(name: str, default_fallback: float) -> float:
@@ -520,15 +527,19 @@ def suggest_energy_saving_plan(db: Session, user_id: int, target_baht_month: flo
 def compare_products(db: Session, product_a: str, product_b: str, hours_per_day: float = 5.0) -> dict:
     """Tool 11: Compare two appliances or Label 5 options using grounded CSV 2/3 records."""
     def _lookup(term: str) -> Optional[dict]:
+        clean = (term or "").strip()
+        if not clean:
+            return None
         p = db.query(EgatProduct).filter(
-            (EgatProduct.model.ilike(f"%{term}%")) | (EgatProduct.category_th.contains(term))
+            (EgatProduct.model.ilike(f"%{clean}%")) | (EgatProduct.category_th.contains(clean))
         ).first()
         cf = db.query(EgatCarbonFactor).filter(
             EgatCarbonFactor.factor_type == "electricity",
-            (EgatCarbonFactor.item_th.contains(term)) | (EgatCarbonFactor.option.contains(term)),
+            (EgatCarbonFactor.item_th.contains(clean)) | (EgatCarbonFactor.option.contains(clean)),
+            ~EgatCarbonFactor.option.contains("ไม่ระบุชนิด"),
         ).first()
         app = db.query(EgatAppliance).filter(
-            (EgatAppliance.option.contains(term)) | (EgatAppliance.appliance_th.contains(term))
+            (EgatAppliance.option.contains(clean)) | (EgatAppliance.appliance_th.contains(clean))
         ).first()
 
         if app:
@@ -706,7 +717,12 @@ def execute_tool(db: Session, user_id: int, name: str, args: dict[str, Any]) -> 
     if name == "calculate_carbon_impact":
         return calculate_carbon_impact_tool(db, args)
     if name == "suggest_energy_saving_plan":
-        return suggest_energy_saving_plan(db, user_id, float(args.get("target_baht_month", 200)))
+        return suggest_energy_saving_plan(
+            db,
+            user_id,
+            float(args.get("target_baht_month", 200)),
+            exclude_ac=bool(args.get("exclude_ac", False)),
+        )
     if name == "compare_products":
         return compare_products(db, str(args.get("product_a", "")), str(args.get("product_b", "")), float(args.get("hours_per_day", 5)))
     return {"error": f"Unknown tool: {name}"}

@@ -126,12 +126,13 @@ def award_xp(
         evidence_level=evidence_level,
     )
     try:
-        db.add(tx)
+        with db.begin_nested():
+            db.add(tx)
+            db.flush()
         user.total_xp = int(user.total_xp or 0) + int(amount)
         db.flush()
         return True, int(amount)
     except IntegrityError:
-        db.rollback()
         return False, 0
 
 

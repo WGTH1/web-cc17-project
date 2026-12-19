@@ -474,3 +474,14 @@ class ChatMessage(Base):
     citations_json = Column(Text, nullable=True)
     provider = Column(String(40), nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class RoomState(Base):
+    __tablename__ = "room_states"
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    data = Column(Text, nullable=False, default="[]")
+    plan = Column(Text, nullable=True)
+    team = Column(String(16), index=True)
+    outfit = Column(String(16), default="classic")
+    version = Column(Integer, nullable=False, default=1)
+    __mapper_args__ = {"version_id_col": version}

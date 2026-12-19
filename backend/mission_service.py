@@ -85,10 +85,18 @@ def get_or_create_daily_goal(db: Session, user_id: int, goal_date: Optional[str]
         swap_count=0,
         bonus_claimed=False,
     )
-    db.add(goal)
-    db.commit()
-    db.refresh(goal)
-    return goal
+    try:
+        db.add(goal)
+        db.commit()
+        db.refresh(goal)
+        return goal
+    except IntegrityError:
+        db.rollback()
+        return (
+            db.query(DailyGoal)
+            .filter(DailyGoal.user_id == user_id, DailyGoal.goal_date == gdate)
+            .first()
+        )
 
 
 def get_or_create_streak(db: Session, user_id: int) -> UserStreak:
@@ -96,10 +104,14 @@ def get_or_create_streak(db: Session, user_id: int) -> UserStreak:
     if st:
         return st
     st = UserStreak(user_id=user_id, current_streak=0, longest_streak=0, last_active_date=None)
-    db.add(st)
-    db.commit()
-    db.refresh(st)
-    return st
+    try:
+        db.add(st)
+        db.commit()
+        db.refresh(st)
+        return st
+    except IntegrityError:
+        db.rollback()
+        return db.query(UserStreak).filter(UserStreak.user_id == user_id).first()
 
 
 def update_streak_on_activity(db: Session, user_id: int, activity_date: Optional[str] = None) -> UserStreak:
@@ -182,17 +194,51 @@ def ensure_daily_missions(db: Session, user_id: int, mission_date: Optional[str]
 
     if not existing:
         pool = _pick_daily_pool(eligible, seed_key=f"{user_id}:{mdate}")
-        for idx, m in enumerate(pool):
-            db.add(
-                DailyMission(
-                    user_id=user_id,
-                    mission_date=mdate,
-                    mission_id=m.id,
-                    slot_index=idx,
-                    status="AVAILABLE",
+        try:
+            for idx, m in enumerate(pool):
+                db.add(
+                    DailyMission(
+                        user_id=user_id,
+                        mission_date=mdate,
+                        mission_id=m.id,
+                        slot_index=idx,
+                        status="AVAILABLE",
+                    )
                 )
-            )
-        db.commit()
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+    else:
+        # Top up partial pools (e.g., if a mission was deactivated or partially created)
+        all_rows = (
+            db.query(DailyMission)
+            .filter(DailyMission.user_id == user_id, DailyMission.mission_date == mdate)
+            .all()
+        )
+        used_ids = {r.mission_id for r in all_rows}
+        used_slots = {r.slot_index for r in existing}
+        free_slots = [s for s in range(DAILY_MISSION_POOL_SIZE) if s not in used_slots]
+        missing = DAILY_MISSION_POOL_SIZE - len(existing)
+        fill_candidates = [m for m in eligible if m.id not in used_ids]
+        if missing > 0 and fill_candidates:
+            rng = random.Random(f"{user_id}:{mdate}:fill:{len(existing)}")
+            rng.shuffle(fill_candidates)
+            try:
+                for i, m in enumerate(fill_candidates[:missing]):
+                    slot = free_slots[i] if i < len(free_slots) else (max(used_slots, default=-1) + 1 + i)
+                    db.add(
+                        DailyMission(
+                            user_id=user_id,
+                            mission_date=mdate,
+                            mission_id=m.id,
+                            slot_index=slot,
+                            status="AVAILABLE",
+                        )
+                    )
+                db.commit()
+            except IntegrityError:
+                db.rollback()
+
     return (
         db.query(DailyMission)
         .filter(
@@ -220,32 +266,84 @@ def regenerate_uncompleted_missions_for_profile_change(db: Session, user_id: int
     )
     if not active:
         return
-    used_ids = {
-        dm.mission_id
-        for dm in db.query(DailyMission)
+    all_today = (
+        db.query(DailyMission)
         .filter(DailyMission.user_id == user_id, DailyMission.mission_date == mdate)
         .all()
-    }
+    )
+    used_ids = {dm.mission_id for dm in all_today}
+    swapped_out_rows = [dm for dm in all_today if dm.status == "SWAPPED_OUT"]
     all_missions = db.query(Mission).filter(Mission.is_active.is_(True)).all()
+    changed = False
+
+    def _rank_candidates(cands: list[Mission]) -> list[Mission]:
+        # Prefer missions tailored to an appliance the user owns over generic fallbacks
+        return sorted(cands, key=lambda c: (0 if c.target_appliance else 1, c.id))
+
     for dm in active:
         m = dm.mission
         if not _mission_matches_user(m, user_apps):
-            candidates = [
-                cand
-                for cand in all_missions
-                if cand.id not in used_ids
-                and cand.mission_type == m.mission_type
-                and _mission_matches_user(cand, user_apps)
-            ]
-            if not candidates:
-                candidates = [
-                    cand for cand in all_missions if cand.id not in used_ids and _mission_matches_user(cand, user_apps)
+            same_type_cands = _rank_candidates(
+                [
+                    cand
+                    for cand in all_missions
+                    if cand.id not in used_ids
+                    and cand.mission_type == m.mission_type
+                    and _mission_matches_user(cand, user_apps)
                 ]
+            )
+            any_type_cands = _rank_candidates(
+                [
+                    cand
+                    for cand in all_missions
+                    if cand.id not in used_ids and _mission_matches_user(cand, user_apps)
+                ]
+            )
+            candidates = same_type_cands or any_type_cands
+            has_quiz_attempts = (
+                db.query(QuizAttempt.id)
+                .filter(QuizAttempt.daily_mission_id == dm.id)
+                .first()
+                is not None
+            )
             if candidates:
                 chosen = candidates[0]
-                dm.mission_id = chosen.id
+                if has_quiz_attempts:
+                    # Preserve QuizAttempt audit integrity by retiring old row and creating a fresh row
+                    slot = dm.slot_index
+                    dm.status = "SWAPPED_OUT"
+                    db.add(
+                        DailyMission(
+                            user_id=user_id,
+                            mission_date=mdate,
+                            mission_id=chosen.id,
+                            slot_index=slot,
+                            status="AVAILABLE",
+                        )
+                    )
+                else:
+                    dm.mission_id = chosen.id
                 used_ids.add(chosen.id)
-    db.commit()
+                changed = True
+            else:
+                # Fallback: reactivate a compatible SWAPPED_OUT mission so incompatible quests (e.g. AC) never remain active
+                compat_swapped = [
+                    sw for sw in swapped_out_rows if sw.status == "SWAPPED_OUT" and _mission_matches_user(sw.mission, user_apps)
+                ]
+                same_type_swapped = [sw for sw in compat_swapped if sw.mission.mission_type == m.mission_type]
+                pick_sw = (same_type_swapped or compat_swapped)[0] if compat_swapped else None
+                if pick_sw:
+                    slot = dm.slot_index
+                    dm.status = "SWAPPED_OUT"
+                    pick_sw.status = "AVAILABLE"
+                    pick_sw.slot_index = slot
+                    changed = True
+
+    if changed:
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
 
 
 def serialize_daily_mission(db: Session, dm: DailyMission, goal: DailyGoal) -> dict:
@@ -352,7 +450,8 @@ def swap_daily_mission(db: Session, user: User, daily_mission_id: int) -> dict:
 
     new_mission = random.choice(candidates)
     slot = dm.slot_index
-    dm.status = "SWAPPED_OUT"
+    goal_id = goal.id
+    dm_id = dm.id
     new_dm = DailyMission(
         user_id=user.id,
         mission_date=mdate,
@@ -360,9 +459,31 @@ def swap_daily_mission(db: Session, user: User, daily_mission_id: int) -> dict:
         slot_index=slot,
         status="AVAILABLE",
     )
-    db.add(new_dm)
-    goal.swap_count += 1
-    db.commit()
+    try:
+        updated_goal_rows = (
+            db.query(DailyGoal)
+            .filter(DailyGoal.id == goal_id, DailyGoal.swap_count < MAX_DAILY_SWAPS)
+            .update({DailyGoal.swap_count: DailyGoal.swap_count + 1}, synchronize_session=False)
+        )
+        if updated_goal_rows == 0:
+            db.rollback()
+            raise ValueError(f"คุณใช้สิทธิ์เปลี่ยนภารกิจฟรีครบ {MAX_DAILY_SWAPS} ครั้งสำหรับวันนี้แล้ว")
+
+        updated_dm_rows = (
+            db.query(DailyMission)
+            .filter(DailyMission.id == dm_id, DailyMission.status == "AVAILABLE")
+            .update({DailyMission.status: "SWAPPED_OUT"}, synchronize_session=False)
+        )
+        if updated_dm_rows == 0:
+            db.rollback()
+            raise ValueError("ภารกิจนี้ถูกเปลี่ยนหรือทำสำเร็จไปแล้ว")
+
+        db.add(new_dm)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise ValueError("ไม่สามารถเปลี่ยนภารกิจได้ในขณะนี้ กรุณารีเฟรชและลองใหม่อีกครั้ง")
+
     db.refresh(new_dm)
     db.refresh(goal)
     return {
@@ -432,7 +553,12 @@ def check_and_unlock_achievements(db: Session, user: User) -> list[dict]:
         if ach.id in unlocked_ids:
             continue
         if metrics.get(ach.criteria_type, 0) >= ach.criteria_value:
-            db.add(UserAchievement(user_id=user.id, achievement_id=ach.id))
+            try:
+                with db.begin_nested():
+                    db.add(UserAchievement(user_id=user.id, achievement_id=ach.id))
+                    db.flush()
+            except IntegrityError:
+                continue
             xp_got = 0
             if ach.xp_bonus > 0:
                 ok, xp_got = award_xp(
@@ -463,6 +589,7 @@ def complete_daily_mission(
     image_sha256: Optional[str] = None,
     image_phash: Optional[str] = None,
     allow_discovery_zero_xp: bool = False,
+    block_discovery_xp: bool = False,
 ) -> dict:
     """Complete a mission transactionally with strict anti-cheat & XP ledger."""
     # Check replay idempotency
@@ -502,7 +629,7 @@ def complete_daily_mission(
     # Calculate XP server-side (never trusted from frontend or AI)
     if mission.mission_type == "DISCOVERY":
         rem = remaining_discovery_xp(goal)
-        xp_to_award = min(mission.xp_reward, rem)
+        xp_to_award = 0 if block_discovery_xp else min(mission.xp_reward, rem)
         if xp_to_award == 0 and not allow_discovery_zero_xp:
             xp_to_award = 0
     else:
@@ -609,7 +736,11 @@ def complete_daily_mission(
             f"ทำภารกิจสำเร็จ! รับ +{actual_xp} XP"
             + (f" และโบนัสประจำวัน +{bonus_xp} XP!" if bonus_xp > 0 else "")
             if actual_xp > 0
-            else "บันทึกการสำรวจสำเร็จ (ครบโควตา Discovery 10 XP/วันแล้ว)"
+            else (
+                "บันทึกการสำรวจสำเร็จ (ภาพนี้ถูกตรวจพบว่าซ้ำ จึงไม่เพิ่ม XP)"
+                if block_discovery_xp and mission.mission_type == "DISCOVERY"
+                else "บันทึกการสำรวจสำเร็จ (ครบโควตา Discovery 10 XP/วันแล้ว)"
+            )
         ),
     }
 
@@ -628,9 +759,25 @@ def submit_quiz_answer(
     )
     if not dm or not dm.mission.quiz_question_id:
         raise LookupError("ไม่พบคำถามควิซสำหรับภารกิจนี้")
+    if dm.status == "SWAPPED_OUT":
+        raise ValueError("ภารกิจนี้ถูกเปลี่ยนออกไปแล้ว กรุณาเลือกภารกิจใหม่")
     q = db.query(QuizQuestion).filter(QuizQuestion.id == dm.mission.quiz_question_id).first()
     if not q:
         raise LookupError("ไม่พบคำถามควิซในฐานข้อมูล")
+    if dm.status == "COMPLETED":
+        goal = get_or_create_daily_goal(db, user.id, dm.mission_date)
+        return {
+            "already_submitted": True,
+            "is_correct": True,
+            "correct_index": q.correct_index,
+            "explanation_th": q.explanation_th,
+            "source_title": q.source_title,
+            "source_url": q.source_url,
+            "xp_awarded": 0,
+            "bonus_xp_awarded": 0,
+            "daily_goal": _goal_dict(goal),
+            "message": "คุณทำภารกิจควิซนี้สำเร็จไปแล้ว ไม่สามารถรับ XP ซ้ำได้",
+        }
 
     is_correct = int(selected_index) == int(q.correct_index)
     db.add(

@@ -1,15 +1,20 @@
 """EcoQuest FastAPI Backend — Main Application."""
 from __future__ import annotations
 
+import re
+from backend import room
 import hashlib
+import io
 import json
 import secrets
 import threading
 from contextlib import asynccontextmanager
 from typing import Optional
 
-from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, UploadFile
+from fastapi import Body, Depends, FastAPI, File, Header, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from PIL import Image, UnidentifiedImageError
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from backend.agent_tools import search_appliance_database, search_egat_knowledge
@@ -30,7 +35,12 @@ from backend.calculator import (
     get_energy_constants,
 )
 from backend.config import (
+    DAILY_GOAL_BONUS_XP,
+    DAILY_GOAL_TARGET,
+    DAILY_MISSION_POOL_SIZE,
     IS_VERCEL,
+    MAX_DAILY_DISCOVERY_XP,
+    MAX_DAILY_SWAPS,
     MAX_UPLOAD_BYTES,
     MONTHLY_REWARD_TIERS,
     active_ai_provider,
@@ -142,11 +152,33 @@ def _extract_token(
     authorization: Optional[str] = Header(default=None),
     x_ecoquest_token: Optional[str] = Header(default=None),
 ) -> Optional[str]:
-    if x_ecoquest_token:
+    if x_ecoquest_token and x_ecoquest_token.strip():
         return x_ecoquest_token.strip()
     if authorization and authorization.lower().startswith("bearer "):
-        return authorization[7:].strip()
+        tok = authorization[7:].strip()
+        if tok:
+            return tok
     return None
+
+
+def _mission_rules() -> dict:
+    return {
+        "pick_target": DAILY_GOAL_TARGET,
+        "pool_size": DAILY_MISSION_POOL_SIZE,
+        "bonus_xp": DAILY_GOAL_BONUS_XP,
+        "requires_action_for_bonus": True,
+        "max_daily_discovery_xp": MAX_DAILY_DISCOVERY_XP,
+        "max_daily_swaps": MAX_DAILY_SWAPS,
+        "reset_time": "00:00 Asia/Bangkok",
+    }
+
+
+def _validate_image_bytes(image_bytes: bytes) -> None:
+    try:
+        with Image.open(io.BytesIO(image_bytes)) as img:
+            img.verify()
+    except (UnidentifiedImageError, OSError, ValueError):
+        raise HTTPException(status_code=400, detail="ไฟล์รูปภาพไม่ถูกต้องหรือเสียหาย กรุณาอัปโหลด JPG, PNG หรือ WEBP")
 
 
 def get_current_user(
@@ -212,13 +244,24 @@ def _match_ecodex_product(db: Session, appliance_type: str, brand: str = "", mod
     m = (model or "").strip()
     if m:
         pq = db.query(EgatProduct).filter(EgatProduct.model.isnot(None))
-        exact = pq.filter(EgatProduct.model.ilike(f"%{m}%")).first()
-        if exact and (not b or (exact.brand and b.lower() in exact.brand.lower())):
+        if b:
+            pq_brand = pq.filter(func.lower(EgatProduct.brand) == b.lower())
+        else:
+            pq_brand = pq
+        exact = pq_brand.filter(func.lower(EgatProduct.model) == m.lower()).first()
+        if exact and (not appliance_type or appliance_type == exact.category_th):
             return exact, "exact_model"
 
     # Fallback category match (clearly tagged category_only, NOT exact model verified)
     t = (appliance_type or "").strip()
+    cats = db.query(EgatProduct).filter(EgatProduct.model.is_(None)).all()
+    # 1. Exact category match first (prevents e.g. 'หลอดฟลูออเรสเซนต์' matching 'หลอด LED' via 'หลอด')
+    if t:
+        for c in cats:
+            if t == c.category_th or t.lower() == (c.category_en or "").lower():
+                return c, ("model_not_found_category_matched" if m else "category_only")
     alias_pairs = [
+        ("ฟลูออเรสเซนต์", "หลอดฟลูออเรสเซนต์"),
         ("led", "หลอด LED"),
         ("หลอด", "หลอด LED"),
         ("แอร์", "เครื่องปรับอากาศ"),
@@ -247,7 +290,6 @@ def _match_ecodex_product(db: Session, appliance_type: str, brand: str = "", mod
         if kw in tl:
             target_cat = cat
             break
-    cats = db.query(EgatProduct).filter(EgatProduct.model.is_(None)).all()
     if target_cat:
         for c in cats:
             if c.category_th == target_cat:
@@ -312,10 +354,11 @@ def api_meta_appliances(db: Session = Depends(get_db)):
 # ============================================================
 
 @app.post("/api/auth/session")
-def api_create_session(req: SessionInitRequest, db: Session = Depends(get_db)):
+def api_create_session(req: Optional[SessionInitRequest] = Body(default=None), db: Session = Depends(get_db)):
     raw_token = secrets.token_urlsafe(32)
     user_uuid = secrets.token_hex(16)
-    name = (req.display_name or "นักสำรวจพลังงาน").strip()[:80] or "นักสำรวจพลังงาน"
+    req_name = req.display_name if req else None
+    name = (req_name or "นักสำรวจพลังงาน").strip()[:80] or "นักสำรวจพลังงาน"
     user = User(
         user_uuid=user_uuid,
         auth_token_hash=_hash_token(raw_token),
@@ -498,15 +541,7 @@ def api_missions_today(user: User = Depends(get_current_user), db: Session = Dep
         "goal_date": goal.goal_date,
         "daily_goal": _goal_dict(goal),
         "missions": [serialize_daily_mission(db, dm, goal) for dm in dms],
-        "rules": {
-            "pick_target": 3,
-            "pool_size": 6,
-            "bonus_xp": 30,
-            "requires_action_for_bonus": True,
-            "max_daily_discovery_xp": 10,
-            "max_daily_swaps": 2,
-            "reset_time": "00:00 Asia/Bangkok",
-        },
+        "rules": _mission_rules(),
     }
 
 
@@ -522,8 +557,10 @@ def api_swap_mission(
         dms = ensure_daily_missions(db, user.id)
         return {
             **res,
+            "goal_date": goal.goal_date,
             "daily_goal": _goal_dict(goal),
             "missions": [serialize_daily_mission(db, dm, goal) for dm in dms],
+            "rules": _mission_rules(),
         }
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
@@ -538,6 +575,18 @@ def api_complete_mission(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    dm_check = (
+        db.query(DailyMission)
+        .filter(DailyMission.id == daily_mission_id, DailyMission.user_id == user.id)
+        .first()
+    )
+    if not dm_check:
+        raise HTTPException(status_code=404, detail="ไม่พบภารกิจประจำวันนี้")
+    if dm_check.mission.verification_method == "quiz":
+        raise HTTPException(status_code=400, detail="ภารกิจนี้ต้องตอบควิซให้ถูกต้องก่อนรับ XP")
+    if dm_check.mission.verification_method == "scan":
+        raise HTTPException(status_code=400, detail="ภารกิจนี้ต้องสแกนฉลากหรืออุปกรณ์ผ่าน AI Scanner")
+
     ev = req.evidence_level if req.evidence_level in ("SELF_REPORTED", "PHOTO_SUPPORTED") else "SELF_REPORTED"
     try:
         return complete_daily_mission(
@@ -582,6 +631,7 @@ def api_submit_quiz(
 
 @app.post("/api/scanner/analyze")
 async def api_scanner_analyze(
+    mode: str = Query("device", pattern="^(label|device)$"),
     file: UploadFile = File(...),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -593,7 +643,7 @@ async def api_scanner_analyze(
             detail=f"คุณส่งภาพเร็วเกินไป ({recent_cnt} ครั้ง/นาที) กรุณารอสักครู่แล้วลองใหม่อีกครั้ง",
         )
 
-    image_bytes = await file.read()
+    image_bytes = await file.read(MAX_UPLOAD_BYTES + 1)
     if not image_bytes:
         raise HTTPException(status_code=400, detail="ไม่พบข้อมูลรูปภาพที่อัปโหลด")
     if len(image_bytes) > MAX_UPLOAD_BYTES:
@@ -602,12 +652,14 @@ async def api_scanner_analyze(
     mime = file.content_type or "image/jpeg"
     if not mime.startswith("image/"):
         raise HTTPException(status_code=400, detail="กรุณาอัปโหลดไฟล์รูปภาพเท่านั้น (JPG, PNG, WEBP)")
+    _validate_image_bytes(image_bytes)
 
+    goal = get_or_create_daily_goal(db, user.id)
     sha256 = compute_sha256(image_bytes)
     phash = compute_dhash(image_bytes)
     dup_info = check_duplicate_image(db, user.id, sha256, phash, purpose="appliance")
 
-    vision = await analyze_appliance_vision(image_bytes, mime_type=mime)
+    vision = await analyze_appliance_vision(image_bytes, mime_type=mime, mode=mode)
 
     # DB lookup strictly checks exact brand/model vs category-only
     matched_prod, verify_status = _match_ecodex_product(
@@ -649,6 +701,7 @@ async def api_scanner_analyze(
             "brand": vision.get("brand", ""),
             "model": vision.get("model", ""),
             "watt": vision.get("watt"),
+            "annual": vision.get("annual"),
             "has_label5": vision.get("has_label5"),
             "label5_stars": vision.get("label5_stars"),
             "confidence": vision.get("confidence", 0.0),
@@ -662,6 +715,7 @@ async def api_scanner_analyze(
             "image_phash": phash,
             "is_duplicate_image": dup_info["is_duplicate"],
             "duplicate_reason": dup_info["reason"],
+            "discovery_cap_reached": remaining_discovery_xp(goal) <= 0,
             "note": "ตรวจพบรูปภาพซ้ำ ระบบจะยังอนุญาตให้ดูข้อมูลได้แต่จะไม่ให้แต้ม Discovery ซ้ำ" if dup_info["is_duplicate"] else "ภาพใหม่พร้อมบันทึก",
         },
         "verification": {
@@ -686,8 +740,8 @@ async def api_scanner_analyze(
                     "brand": matched_prod.brand,
                     "model": matched_prod.model,
                     "watt_reference": matched_prod.watt_reference,
-                    "kwh_per_year_ref": matched_prod.kwh_per_year_ref,
-                    "baht_per_year_ref": matched_prod.baht_per_year_ref,
+                    "kwh_per_year_ref": None if vision.get("watt") else matched_prod.kwh_per_year_ref,
+                    "baht_per_year_ref": None if vision.get("watt") else matched_prod.baht_per_year_ref,
                     "label5_stars": matched_prod.label5_stars,
                     "source_note": matched_prod.source_note,
                     "source_url": matched_prod.source_url,
@@ -723,12 +777,36 @@ def api_scanner_confirm(
         .first()
     )
 
+    # Server-side duplicate verification (never rely blindly on client boolean)
+    server_dup = False
+    if req.image_sha256:
+        latest_ev = (
+            db.query(ScanEvent)
+            .filter(
+                ScanEvent.user_id == user.id,
+                ScanEvent.image_sha256 == req.image_sha256,
+                ScanEvent.scan_purpose == "appliance",
+            )
+            .order_by(ScanEvent.id.desc())
+            .first()
+        )
+        if latest_ev and latest_ev.is_duplicate:
+            server_dup = True
+        elif (
+            db.query(ProductCollection.id)
+            .filter(ProductCollection.user_id == user.id, ProductCollection.image_sha256 == req.image_sha256)
+            .first()
+            is not None
+        ):
+            server_dup = True
+    is_dup = bool(req.is_duplicate_image or server_dup)
+
     xp_awarded = 0
     is_new_discovery = False
     if not already_discovered:
         # Enforce daily discovery XP cap (10 XP/day) and duplicate image anti-cheat
         rem = remaining_discovery_xp(goal)
-        grant = 0 if req.is_duplicate_image else min(10, rem)
+        grant = 0 if is_dup else min(10, rem)
         col = ProductCollection(
             user_id=user.id,
             product_id=matched_prod.id,
@@ -769,7 +847,15 @@ def api_scanner_confirm(
     # Optionally complete a linked DISCOVERY daily mission (cap 10 XP/day strictly enforced across EcoDex + Discovery!)
     mission_result = None
     if req.daily_mission_id:
-        dm = db.query(DailyMission).filter(DailyMission.id == req.daily_mission_id, DailyMission.user_id == user.id).first()
+        dm = (
+            db.query(DailyMission)
+            .filter(
+                DailyMission.id == req.daily_mission_id,
+                DailyMission.user_id == user.id,
+                DailyMission.mission_date == today_bangkok_str(),
+            )
+            .first()
+        )
         if dm and dm.status == "AVAILABLE" and dm.mission.mission_type == "DISCOVERY":
             mission_result = complete_daily_mission(
                 db=db,
@@ -781,6 +867,7 @@ def api_scanner_confirm(
                 image_sha256=req.image_sha256,
                 image_phash=req.image_phash,
                 allow_discovery_zero_xp=True,
+                block_discovery_xp=is_dup,
             )
 
     new_achs = check_and_unlock_achievements(db, user)
@@ -803,7 +890,7 @@ def api_scanner_confirm(
                 else "บันทึกประเภทอุปกรณ์ลง EcoDex เรียบร้อยแล้ว (ระดับประเภท)"
             )
         ),
-        "duplicate_image_blocked_xp": bool(req.is_duplicate_image and is_new_discovery),
+        "duplicate_image_blocked_xp": bool(is_dup and (is_new_discovery or (mission_result and not mission_result.get("already_submitted")))),
         "discovery_cap_reached": remaining_discovery_xp(goal) <= 0,
         "total_xp": user.total_xp,
         "product": {
@@ -814,8 +901,8 @@ def api_scanner_confirm(
             "brand": col.detected_brand or matched_prod.brand,
             "model": col.detected_model or matched_prod.model,
             "watt_reference": req.watt or matched_prod.watt_reference,
-            "kwh_per_year_ref": matched_prod.kwh_per_year_ref,
-            "baht_per_year_ref": matched_prod.baht_per_year_ref,
+            "kwh_per_year_ref": None if req.watt else matched_prod.kwh_per_year_ref,
+            "baht_per_year_ref": None if req.watt else matched_prod.baht_per_year_ref,
             "label5_stars": req.label5_stars if req.label5_stars is not None else matched_prod.label5_stars,
             "description_th": matched_prod.description_th,
             "source_note": matched_prod.source_note,
@@ -870,8 +957,8 @@ def api_ecodex(
                 "brand": (col.detected_brand if col and col.detected_brand else p.brand),
                 "model": (col.detected_model if col and col.detected_model else p.model),
                 "watt_reference": (col.detected_watt if col and col.detected_watt else p.watt_reference),
-                "kwh_per_year_ref": p.kwh_per_year_ref,
-                "baht_per_year_ref": p.baht_per_year_ref,
+                "kwh_per_year_ref": None if col and col.detected_watt else p.kwh_per_year_ref,
+                "baht_per_year_ref": None if col and col.detected_watt else p.baht_per_year_ref,
                 "label5_stars": (col.label5_stars if col and col.label5_stars is not None else p.label5_stars),
                 "data_status": p.data_status,
                 "is_core_category": p.is_core_category,
@@ -936,12 +1023,18 @@ async def api_energy_ocr(
     allowed, _ = check_scan_rate_limit(db, user.id)
     if not allowed:
         raise HTTPException(status_code=429, detail="ส่งภาพถี่เกินไป กรุณารอสักครู่")
-    image_bytes = await file.read()
-    if not image_bytes or len(image_bytes) > MAX_UPLOAD_BYTES:
-        raise HTTPException(status_code=400, detail="ไฟล์รูปภาพไม่ถูกต้องหรือขนาดใหญ่เกินกำหนด")
+    image_bytes = await file.read(MAX_UPLOAD_BYTES + 1)
+    if not image_bytes:
+        raise HTTPException(status_code=400, detail="ไม่พบข้อมูลรูปภาพที่อัปโหลด")
+    if len(image_bytes) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail=f"ขนาดไฟล์เกินกำหนด ({MAX_UPLOAD_BYTES // (1024*1024)} MB)")
+    mime = file.content_type or "image/jpeg"
+    if not mime.startswith("image/"):
+        raise HTTPException(status_code=400, detail="กรุณาอัปโหลดไฟล์รูปภาพเท่านั้น (JPG, PNG, WEBP)")
+    _validate_image_bytes(image_bytes)
     sha256 = compute_sha256(image_bytes)
     phash = compute_dhash(image_bytes)
-    ocr = await analyze_bill_ocr(image_bytes, mime_type=file.content_type or "image/jpeg")
+    ocr = await analyze_bill_ocr(image_bytes, mime_type=mime)
     db.add(
         ScanEvent(
             user_id=user.id,
@@ -979,10 +1072,20 @@ def api_save_energy_record(
     if existing:
         raise HTTPException(status_code=409, detail=f"คุณบันทึกข้อมูลสำหรับรอบบิล {req.period_label} ไปแล้ว")
 
+    # Prevent reusing the exact same bill/meter photo across multiple billing periods for repeated XP
+    duplicate_bill_photo = False
+    if req.image_sha256 and req.input_method in ("bill_upload", "meter_photo"):
+        duplicate_bill_photo = (
+            db.query(EnergyRecord.id)
+            .filter(EnergyRecord.user_id == user.id, EnergyRecord.image_sha256 == req.image_sha256)
+            .first()
+            is not None
+        )
+
     # Determine evidence level honestly
-    if req.input_method == "bill_upload" and req.image_sha256:
+    if req.input_method == "bill_upload" and req.image_sha256 and not duplicate_bill_photo:
         evidence = "BILL_RECORDED"
-    elif req.input_method == "meter_photo" and req.image_sha256:
+    elif req.input_method == "meter_photo" and req.image_sha256 and not duplicate_bill_photo:
         evidence = "PHOTO_SUPPORTED"
     else:
         evidence = "SELF_REPORTED"
@@ -1041,7 +1144,11 @@ def api_save_energy_record(
             if reward_xp > 0:
                 reward_note = f"ลดลง {reduction_pct:.2f}% รับรางวัลระดับ {reward_tier}% (+{reward_xp} XP)!"
         elif reduction_pct >= 5.0:
-            reward_note = "บันทึกสถานะ Self Reported สำเร็จ — การกรอกเองจะยังไม่ได้รับรางวัล Monthly Reward (100–300 XP) จนกว่าจะมีหลักฐานภาพมิเตอร์หรือบิลค่าไฟ"
+            reward_note = (
+                "ตรวจพบรูปภาพบิล/มิเตอร์ซ้ำกับรอบก่อน ระบบบันทึกสถานะ Self Reported และไม่ให้รางวัล Monthly Reward ซ้ำ"
+                if duplicate_bill_photo
+                else "บันทึกสถานะ Self Reported สำเร็จ — การกรอกเองจะยังไม่ได้รับรางวัล Monthly Reward (100–300 XP) จนกว่าจะมีหลักฐานภาพมิเตอร์หรือบิลค่าไฟ"
+            )
 
     rec = EnergyRecord(
         user_id=user.id,
@@ -1160,7 +1267,10 @@ def api_impact_dashboard(user: User = Depends(get_current_user), db: Session = D
 
     # Potential saving estimate from CSV 2 households matching user's home type (clearly labeled sample Potential)
     prof = user.profile
-    sample_pot = db.query(EgatHousehold).filter(EgatHousehold.home_type == (prof.home_type if prof else "")).all()
+    home_type_val = prof.home_type if prof else ""
+    home_type_alias = {"อาคารพาณิชย์/ร้านค้า": "ร้านค้าห้องแถว"}
+    matched_home_type = home_type_alias.get(home_type_val, home_type_val)
+    sample_pot = db.query(EgatHousehold).filter(EgatHousehold.home_type == matched_home_type).all()
     if sample_pot:
         hids = [h.household_id for h in sample_pot]
         pot_rows = db.query(EgatAppliance).filter(EgatAppliance.household_id.in_(hids), EgatAppliance.kwh_per_year_saving.isnot(None)).all()
@@ -1171,7 +1281,7 @@ def api_impact_dashboard(user: User = Depends(get_current_user), db: Session = D
                 "baht_saved": round(avg_pot_kwh * consts.reference_price, 0),
                 "co2_kg_saved": round(avg_pot_kwh * consts.emission_factor, 1),
                 "count": len(pot_rows),
-                "label": f"ค่าเฉลี่ยศักยภาพต่อปีจากบ้านตัวอย่างประเภท '{prof.home_type}' ({len(hids)} ครัวเรือนใน CSV 2)",
+                "label": f"ค่าเฉลี่ยศักยภาพต่อปีจากบ้านตัวอย่างประเภท '{matched_home_type}' ({len(hids)} ครัวเรือนใน CSV 2)",
             }
 
     return {
@@ -1260,7 +1370,21 @@ async def api_post_chat(
     db.add(ChatMessage(user_id=user.id, role="user", content=req.message.strip()))
     db.commit()
 
-    result = await run_ai_agent(db, user, req.message.strip(), last_scan=req.last_scan)
+    goal = re.search(r"(\d+(?:\.\d+)?)\s*บาท", req.message)
+    items = room.inventory(db.get(room.RoomState, user.id))
+    if items and goal and 0 < float(goal[1]) <= 1000000 and any(k in req.message for k in ("ลด", "ประหยัด")):
+        target = float(goal[1])
+        try:
+            plan = room.propose(db, items, target)
+            lines = [f"จากห้องของคุณ คาดว่าจะประหยัดได้ {plan['saving']:.2f} จากเป้า {target:g} บาท/เดือน"]
+            lines += [f"• {d['name']} ลดวันละ {d['cut']*60:.0f} นาที ≈ {d['saving']:.2f} บาท/เดือน" for d in plan["steps"]]
+            lines.append("เปิดห้องของฉันเพื่อตรวจแผนและเริ่มภารกิจ 7 วัน")
+            result = dict(reply="\n".join(lines), tools_used=[dict(tool="plan_room", args=dict(target=target))],
+                          citations=[], provider="local")
+        except HTTPException as error:
+            result = dict(reply=error.detail, tools_used=[], citations=[], provider="local")
+    else:
+        result = await run_ai_agent(db, user, req.message.strip(), last_scan=req.last_scan)
 
     assistant_msg = ChatMessage(
         user_id=user.id,
@@ -1346,3 +1470,18 @@ def api_root():
         "meta": "/api/meta/status",
         "demo_impact": "/api/demo-impact",
     }
+
+
+@app.get("/api/room")
+def get_room(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return room.state(db, user, db.get(room.RoomState, user.id))
+
+
+@app.post("/api/room")
+def update_room(req: room.Action, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return room.change(db, user, req)
+
+
+@app.get("/api/room/catalog")
+def room_catalog(db: Session = Depends(get_db)):
+    return room.catalog(db)

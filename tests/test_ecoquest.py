@@ -15,7 +15,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 # Use isolated test SQLite database so dev DB stays pristine
-TEST_DB = ROOT / "test_ecoquest.db"
+TEST_DB = ROOT / f"test_ecoquest_{os.getpid()}.db"
 if TEST_DB.exists():
     TEST_DB.unlink()
 os.environ["DATABASE_URL"] = f"sqlite:///{TEST_DB.as_posix()}"
@@ -29,7 +29,7 @@ from backend.calculator import (  # noqa: E402
     get_energy_constants,
 )
 from backend.csv_importer import import_all_csvs  # noqa: E402
-from backend.database import SessionLocal, init_schema  # noqa: E402
+from backend.database import SessionLocal, init_schema, engine  # noqa: E402
 from backend.demo_impact import analyze_sample_households  # noqa: E402
 from backend.main import app  # noqa: E402
 from backend.models import (  # noqa: E402
@@ -49,6 +49,7 @@ def client():
         import_all_csvs(db)
     with TestClient(app) as c:
         yield c
+    engine.dispose()
     if TEST_DB.exists():
         try:
             TEST_DB.unlink()
@@ -429,3 +430,214 @@ def test_user_data_isolation_and_routes(client):
     assert root_resp.status_code == 200
     assert root_resp.json()["service"] == "EcoQuest API"
     assert client.get("/api/demo-impact").status_code == 200
+
+
+# ------------------------------------------------------------------
+# 7. Regression Tests for Login, Quest Swap, Anti-Cheat & Validation
+# ------------------------------------------------------------------
+
+def test_swap_returns_full_contract_and_quiz_scan_guards(client):
+    headers, _ = _create_user(client, "ContractUser", appliances=["หลอดไฟ", "พัดลม", "ตู้เย็น (2 ประตู)", "โทรทัศน์"])
+    today = client.get("/api/missions/today", headers=headers).json()
+    know = next(m for m in today["missions"] if m["mission_type"] == "KNOWLEDGE")
+    disc = next(m for m in today["missions"] if m["mission_type"] == "DISCOVERY")
+
+    # Complete endpoint must block bypassing quiz/scan verification
+    assert client.post(
+        f"/api/missions/{know['daily_mission_id']}/complete",
+        headers=headers,
+        json={"idempotency_key": "bypass_quiz_1"},
+    ).status_code == 400
+    assert client.post(
+        f"/api/missions/{disc['daily_mission_id']}/complete",
+        headers=headers,
+        json={"idempotency_key": "bypass_scan_1"},
+    ).status_code == 400
+
+    # Swap response must include goal_date & rules so /quests never crashes
+    sw = client.post(f"/api/missions/{know['daily_mission_id']}/swap", headers=headers)
+    assert sw.status_code == 200
+    body = sw.json()
+    assert body["goal_date"] == today["goal_date"]
+    assert body["rules"]["max_daily_swaps"] == 2
+    assert len(body["missions"]) == 6
+
+    # Submitting quiz for a swapped-out mission must be rejected
+    assert client.post(
+        f"/api/missions/{know['daily_mission_id']}/quiz",
+        headers=headers,
+        json={"selected_index": 0, "idempotency_key": "swapped_quiz_1"},
+    ).status_code == 400
+
+
+def test_duplicate_image_cannot_bypass_discovery_mission_xp(client):
+    headers, _ = _create_user(client, "DupMissionUser", appliances=["หลอดไฟ", "พัดลม", "ตู้เย็น (2 ประตู)"])
+    missions = client.get("/api/missions/today", headers=headers).json()["missions"]
+    disc = next(m for m in missions if m["mission_type"] == "DISCOVERY")
+
+    img = _make_test_image_bytes((40, 200, 140))
+    # First scan + confirm (without mission) -> records ProductCollection & awards 10 XP?
+    # Use a fresh user date simulation on scan_events? Even simpler:
+    # Scan img once, then scan img again (flagged duplicate), confirm WITH forged is_duplicate_image=False
+    s1 = client.post("/api/scanner/analyze", headers=headers, files={"file": ("a.jpg", img, "image/jpeg")})
+    assert s1.status_code == 200
+    s2 = client.post("/api/scanner/analyze", headers=headers, files={"file": ("a.jpg", img, "image/jpeg")})
+    assert s2.status_code == 200
+    assert s2.json()["anti_cheat"]["is_duplicate_image"] is True
+
+    conf = client.post(
+        "/api/scanner/confirm",
+        headers=headers,
+        json={
+            "idempotency_key": "dup_bypass_conf",
+            "appliance_type": "หลอด LED",
+            "image_sha256": s2.json()["anti_cheat"]["image_sha256"],
+            "image_phash": s2.json()["anti_cheat"]["image_phash"],
+            "is_duplicate_image": False,  # client attempts to lie
+            "daily_mission_id": disc["daily_mission_id"],
+        },
+    )
+    assert conf.status_code == 200
+    assert conf.json()["xp_awarded"] == 0
+    assert conf.json()["mission_result"]["xp_awarded"] == 0
+    assert conf.json()["duplicate_image_blocked_xp"] is True
+
+
+def test_session_empty_body_and_bearer_fallback(client):
+    r = client.post("/api/auth/session")
+    assert r.status_code == 200
+    tok = r.json()["token"]
+
+    # Blank X-EcoQuest-Token must fall back to Authorization Bearer
+    prof = client.get(
+        "/api/profile",
+        headers={"X-EcoQuest-Token": "   ", "Authorization": f"Bearer {tok}"},
+    )
+    assert prof.status_code == 200
+
+
+def test_short_model_no_false_exact_and_bill_photo_reuse_blocked(client):
+    headers, _ = _create_user(client, "EdgeUser", appliances=["เครื่องปรับอากาศ", "หลอดไฟ"])
+
+    # Invalid image bytes masquerading as image/jpeg must return 400
+    bad_img = client.post(
+        "/api/scanner/analyze",
+        headers=headers,
+        files={"file": ("fake.jpg", b"not-a-real-image", "image/jpeg")},
+    )
+    assert bad_img.status_code == 400
+
+    # 1-char model '-' must NOT falsely match exact_model
+    short_m = client.post(
+        "/api/scanner/confirm",
+        headers=headers,
+        json={"idempotency_key": "short_model_1", "appliance_type": "เครื่องปรับอากาศ", "model": "-"},
+    )
+    assert short_m.status_code == 200
+    assert short_m.json()["verification_status"] == "model_not_found_category_matched"
+
+    # Fluorescent lamp must match its own category instead of LED
+    fl = client.post(
+        "/api/scanner/confirm",
+        headers=headers,
+        json={"idempotency_key": "fl_cat_1", "appliance_type": "หลอดฟลูออเรสเซนต์"},
+    )
+    assert fl.status_code == 200
+    assert fl.json()["product"]["category_th"] == "หลอดฟลูออเรสเซนต์"
+
+    # Reusing the same bill image_sha256 in a later month must NOT grant reward XP twice
+    assert client.post(
+        "/api/energy/records",
+        headers=headers,
+        json={
+            "period_label": "2026-09",
+            "input_method": "bill_upload",
+            "kwh_used": 300,
+            "days_in_period": 30,
+            "confirmed_by_user": True,
+            "image_sha256": "reused_bill_hash_001",
+        },
+    ).status_code == 200
+    reused = client.post(
+        "/api/energy/records",
+        headers=headers,
+        json={
+            "period_label": "2026-10",
+            "input_method": "bill_upload",
+            "kwh_used": 240,
+            "days_in_period": 30,
+            "confirmed_by_user": True,
+            "image_sha256": "reused_bill_hash_001",
+        },
+    )
+    assert reused.status_code == 200
+    assert reused.json()["record"]["evidence_level"] == "SELF_REPORTED"
+    assert reused.json()["record"]["reward_xp_awarded"] == 0
+
+
+def test_ac_thermal_rows_excluded_and_shop_home_type_mapped(client):
+    from backend.agent_tools import search_appliance_database
+
+    with SessionLocal() as db:
+        res = search_appliance_database(db, "เครื่องปรับอากาศ")
+        for row in res["csv3_defaults"]:
+            assert "ไม่ระบุชนิด" not in row["option"]
+            assert row["watt"] < 2000  # electrical input W, not 2639+ thermal BTU/h W
+
+    headers, _ = _create_user(client, "ShopUser", appliances=["หลอดไฟ", "พัดลม"])
+    pr = client.put("/api/profile", headers=headers, json={"home_type": "อาคารพาณิชย์/ร้านค้า"})
+    assert pr.status_code == 200
+    dash = client.get("/api/impact/dashboard", headers=headers).json()
+    assert dash["segregated_impacts"]["POTENTIAL"]["count"] > 0
+    assert "ร้านค้าห้องแถว" in dash["segregated_impacts"]["POTENTIAL"]["label"]
+
+
+def test_room_and_agent(client):
+    h, _ = _create_user(client, "Room")
+    other, _ = _create_user(client, "Other")
+    def post(version, action, **kw):
+        return client.post("/api/room", headers=h, json=dict(version=version, action=action, **kw))
+    cat = client.get("/api/room/catalog").json()
+    assert {r["watt"] for r in cat["refs"]["พัดลม"]} == {40, 50, 78}
+    fan = dict(id="f", kind="พัดลม", name="พัดลม", source="manual", mode="hours", power=50, qty=1, use=8, rate=5)
+    assert post(0, "save", device={**fan, "use":25}).status_code == 422
+    saved = post(0, "save", device=fan).json()
+    assert saved["items"][0]["power"] == 50
+    assert client.get("/api/room", headers=other).json()["items"] == []
+    assert post(0,"remove",id="f").status_code == 409
+    p = post(1,"preview",target=300).json()
+    assert p["saving"] == 15 and p["steps"][0]["kwh"] == 3
+    chat = client.post("/api/agent/chat", headers=h, json={"message":"ลดค่าไฟ 300 บาท"}).json()
+    assert "15.00" in chat["reply"]
+    assert post(1,"start",target=300).status_code == 200
+    assert post(2,"check").json()["xp"] == saved["xp"]+20
+    assert post(3,"check").status_code == 409
+    code = post(3,"createTeam").json()["code"]
+    team = client.post("/api/room",headers=other,json=dict(version=0,action="join",code=code)).json()
+    assert len(team["members"]) == 2 and not team["items"]
+
+
+def test_room_units_and_vision():
+    from backend.room import Device
+    from backend.ai_service import _normalize_vision_payload
+    base = dict(id="1",kind="พัดลม",name="",source="",mode="hours",power=50,use=8,qty=1,rate=5)
+    assert Device(**base).monthly() == 12
+    assert Device(**{**base,"mode":"annual","power":360}).monthly() == 30
+    assert Device(**{**base,"mode":"cycle","power":0.5}).monthly() == 4
+    assert _normalize_vision_payload({"annual":"360","watt":-1})["annual"] == 360
+
+
+def test_scan_with_recognized_category(client, monkeypatch):
+    import backend.main as api
+    h, _ = _create_user(client, "Label")
+    async def vision(image_bytes, mime_type, mode):
+        assert mode == "label"
+        return {"appliance_type": "พัดลม", "watt": 50, "provider": "test", "confidence": 0.98}
+    monkeypatch.setattr(api, "analyze_appliance_vision", vision)
+    result = client.post("/api/scanner/analyze?mode=label", headers=h,
+                         files={"file": ("fan.png", (ROOT/"tests"/"fan-label.png").read_bytes(), "image/png")})
+    assert result.status_code == 200
+    assert result.json()["verification"]["matched_product"]["baht_per_year_ref"] is None
+    r=client.post("/api/scanner/confirm",headers=h,json={
+        "appliance_type":"พัดลม","watt":50,"idempotency_key":"fan-verified-001"})
+    assert r.json()["product"]["baht_per_year_ref"] is None
