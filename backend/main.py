@@ -9,8 +9,6 @@ from typing import Optional
 
 from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
 
 from backend.agent_tools import search_appliance_database, search_egat_knowledge
@@ -31,7 +29,6 @@ from backend.calculator import (
     get_energy_constants,
 )
 from backend.config import (
-    FRONTEND_DIR,
     MAX_UPLOAD_BYTES,
     MONTHLY_REWARD_TIERS,
     active_ai_provider,
@@ -1312,30 +1309,16 @@ def api_demo_impact(db: Session = Depends(get_db)):
 
 
 # ============================================================
-# Frontend Static Files & SPA Routing
+# API Root Health (Frontend is served by Next.js in web/)
 # ============================================================
 
-if FRONTEND_DIR.exists():
-    app.mount("/css", StaticFiles(directory=FRONTEND_DIR / "css"), name="css")
-    app.mount("/js", StaticFiles(directory=FRONTEND_DIR / "js"), name="js")
-    app.mount("/assets", StaticFiles(directory=FRONTEND_DIR / "assets"), name="assets")
-
-
 @app.get("/")
-def serve_index():
-    return FileResponse(FRONTEND_DIR / "index.html")
-
-
-@app.get("/demo-impact")
-def serve_demo_impact():
-    return FileResponse(FRONTEND_DIR / "index.html")
-
-
-@app.get("/{full_path:path}")
-def spa_fallback(full_path: str):
-    if full_path.startswith("api/"):
-        return JSONResponse(status_code=404, content={"detail": "ไม่พบ API Endpoint นี้"})
-    candidate = (FRONTEND_DIR / full_path).resolve()
-    if candidate.is_file() and str(candidate).startswith(str(FRONTEND_DIR.resolve())):
-        return FileResponse(candidate)
-    return FileResponse(FRONTEND_DIR / "index.html")
+def api_root():
+    return {
+        "status": "ok",
+        "service": "EcoQuest API",
+        "frontend": "Next.js 15 (web/)",
+        "docs": "/docs",
+        "meta": "/api/meta/status",
+        "demo_impact": "/api/demo-impact",
+    }

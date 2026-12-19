@@ -25,10 +25,10 @@
 ```text
 webcc17/
 ├── data/                       # ไฟล์ CSV ต้นฉบับจาก กฟผ. (UTF-8 BOM)
-├── backend/
-│   ├── config.py               # โหลด .env และกฎเกมฝั่ง Backend
-│   ├── database.py             # SQLite + SQLAlchemy (Foreign Keys + WAL)
-│   ├── models.py               # ตารางฐานข้อมูลครบทั้ง 20+ ตาราง
+├── backend/                    # FastAPI REST API-only (SQLite / Supabase Postgres)
+│   ├── config.py               # โหลด .env, กฎเกม, และรองรับ Vercel (/tmp)
+│   ├── database.py             # SQLite + Supabase PostgreSQL (SQLAlchemy + psycopg)
+│   ├── models.py               # ตารางฐานข้อมูลครบทั้ง 23 ตาราง
 │   ├── csv_importer.py         # สคริปต์ Import CSV แบบ Idempotent
 │   ├── calculator.py           # Deterministic Python Eco Impact Calculator
 │   ├── anti_cheat.py           # SHA-256, Perceptual dHash, Rate Limit, XP Ledger
@@ -37,21 +37,21 @@ webcc17/
 │   ├── mission_service.py      # Daily Quests, Swap, Streak, Bonus, Achievements
 │   ├── demo_impact.py          # วิเคราะห์ 30 ครัวเรือนตัวอย่าง (CSV 2)
 │   ├── schemas.py              # Pydantic Schemas
-│   └── main.py                 # FastAPI REST API + Static Frontend
-├── frontend/
-│   ├── index.html              # SPA Shell + Bottom Nav 5 รายการ + AI Coach Drawer
-│   ├── css/styles.css          # Theme & Responsive Mobile-First Styles
-│   ├── js/api.js               # API Client (ไม่เก็บ API Key ฝั่ง Frontend)
-│   ├── js/charts.js            # Chart.js Helpers
-│   ├── js/scanner.js           # Camera getUserMedia + Torch + Upload Fallback
-│   ├── js/app.js               # Views, State, Modals, Reward Popups
-│   └── assets/                 # ภาพมาสคอตนกและเกาะพลังงาน 2.5D
+│   └── main.py                 # FastAPI API Entrypoint (Vercel: backend.main:app)
+├── web/                        # Next.js 15 Frontend (App Router + TypeScript + Tailwind v4)
+│   ├── public/assets/          # ภาพมาสคอตนกและเกาะพลังงาน 2.5D
+│   ├── src/app/                # /, /quests, /scan, /ecodex, /impact, /profile, /demo-impact
+│   ├── src/components/         # AppShell, Onboarding, CoachDrawer, RewardModal, Charts
+│   ├── src/lib/                # api.ts, types.ts, format.ts
+│   └── next.config.ts          # Proxy /api/* -> FastAPI Backend
+├── supabase/migrations/        # 0001_ecoquest_schema.sql (23 ตาราง + View + RLS)
 ├── scripts/init_db.py          # CLI สร้างฐานข้อมูลและนำเข้า CSV
 ├── tests/test_ecoquest.py      # Automated QA Test Suite (pytest)
+├── pyproject.toml              # ตั้งค่า Vercel entrypoint = "backend.main:app"
 ├── requirements.txt
 ├── .env.example
 ├── .gitignore
-└── run.bat                     # ตัวเปิดเซิร์ฟเวอร์สำหรับ Windows
+└── run-next.bat                # ตัวเปิด FastAPI (:8000) + Next.js (:3000) พร้อมกัน
 ```
 
 ---
@@ -129,18 +129,19 @@ GEMINI_MODEL=gemini-2.5-flash
 
 ---
 
-## โครงสร้าง Next.js Hybrid (`web/`) — ไม่ต้องใช้สิทธิ์ Admin
+## โครงสร้าง Next.js (`web/`) + FastAPI API-only (`backend/`)
 
-โปรเจกต์รองรับทั้ง **2 โหมด**:
-- **โหมด FastAPI เดี่ยว:** `http://localhost:8000` (ดับเบิลคลิก `run.bat`)
-- **โหมด Hybrid Next.js + FastAPI (แนะนำสำหรับต่อยอด & Deploy Frontend):**
-  - Frontend: **Next.js 15 (App Router + TypeScript + Tailwind CSS v4 + Lucide React + Chart.js)** ในโฟลเดอร์ `web/`
-  - Backend: **FastAPI + SQLite / Supabase PostgreSQL** เดิม (`:8000`) เชื่อมผ่าน Next.js `rewrites` (`/api/*` → `http://127.0.0.1:8000/api/*`) จึงไม่ติดปัญหา CORS และไม่เปิดเผย API Key ฝั่ง Frontend
-  - **Portable Node.js (ไม่ใช้ Admin):** ติดตั้ง Node.js `v22.24.0` LTS แบบ ZIP ไว้ที่ `D:\tools\node` (ตรวจ SHA-256 แล้ว) และเพิ่มลงใน User PATH เรียบร้อย
-  - **เปิดใช้งานคลิกเดียว:** ดับเบิลคลิก [run-next.bat](run-next.bat) แล้วเปิด:
-    - Next.js UI: `http://localhost:3000`
-    - หน้าวิเคราะห์ 30 ครัวเรือนสำหรับกรรมการ: `http://localhost:3000/demo-impact`
-    - FastAPI Swagger Docs: `http://localhost:8000/docs`
+โปรเจกต์ใช้ **Next.js 15 (`web/`)** เป็นหน้าเว็บหลักเพียงตัวเดียว เชื่อมกับ **FastAPI API-only (`backend/`)**:
+- **Frontend:** **Next.js 15 (App Router + TypeScript + Tailwind CSS v4 + Lucide React + Chart.js)** ในโฟลเดอร์ `web/`
+- **Backend:** **FastAPI + SQLite / Supabase PostgreSQL** (`:8000`) เชื่อมผ่าน Next.js `rewrites` (`/api/*` → `${FASTAPI_URL}/api/*`) จึงไม่ติดปัญหา CORS และไม่เปิดเผย API Key ฝั่ง Frontend
+- **Portable Node.js (ไม่ใช้ Admin):** ติดตั้ง Node.js `v22.24.0` LTS แบบ ZIP ไว้ที่ `D:\tools\node` (ตรวจ SHA-256 แล้ว) และเพิ่มลงใน User PATH เรียบร้อย
+- **เปิดใช้งานคลิกเดียว:** ดับเบิลคลิก [run-next.bat](run-next.bat) แล้วเปิด:
+  - Next.js UI: `http://localhost:3000`
+  - หน้าวิเคราะห์ 30 ครัวเรือนสำหรับกรรมการ: `http://localhost:3000/demo-impact`
+  - FastAPI Swagger Docs: `http://localhost:8000/docs`
+- **Deploy บน Vercel (แยก 2 โปรเจกต์จาก Repo เดียว):**
+  1. **Backend FastAPI:** Root Directory เว้นว่าง (ใช้ `pyproject.toml` → `backend.main:app`) + ตั้ง `DATABASE_URL` เป็น Supabase Postgres URI
+  2. **Frontend Next.js:** Root Directory = `web` + ตั้ง `FASTAPI_URL=https://<url-backend-vercel>`
 
 ---
 

@@ -424,6 +424,8 @@ def test_user_data_isolation_and_routes(client):
     bob_dash = client.get("/api/impact/dashboard", headers=h2).json()
     assert len(bob_dash["energy_records"]) == 0
 
-    # HTML routes
-    assert client.get("/").status_code == 200
-    assert client.get("/demo-impact").status_code == 200
+    # API-only root & demo-impact routes (Frontend lives in web/ Next.js)
+    root_resp = client.get("/")
+    assert root_resp.status_code == 200
+    assert root_resp.json()["service"] == "EcoQuest API"
+    assert client.get("/api/demo-impact").status_code == 200

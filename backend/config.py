@@ -15,7 +15,6 @@ load_dotenv(BASE_DIR / ".env")
 IS_VERCEL = bool(os.getenv("VERCEL") or os.getenv("VERCEL_ENV"))
 
 DATA_DIR = BASE_DIR / "data"
-FRONTEND_DIR = BASE_DIR / "frontend"
 _default_upload = "/tmp/ecoquest_uploads" if IS_VERCEL else str(BASE_DIR / "uploads")
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", _default_upload))
 if not UPLOAD_DIR.is_absolute():
